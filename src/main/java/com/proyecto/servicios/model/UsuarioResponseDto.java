@@ -12,6 +12,11 @@ public class UsuarioResponseDto {
     private String rol;
     private Boolean activo;
     private Boolean bloqueado;
+    private Boolean totpHabilitado;
+    private Boolean sesionActiva;
+    private String plataformaActiva;
+    private Integer intentosFallidosAuth;
+    private java.time.LocalDateTime fechaInicioSesion;
     private java.time.LocalDateTime bloqueadoHasta;
     private java.time.LocalDateTime fechaCreacion;
     private java.time.LocalDateTime fechaActualizacion;

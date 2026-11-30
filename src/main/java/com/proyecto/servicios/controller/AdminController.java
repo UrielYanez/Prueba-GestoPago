@@ -4,6 +4,7 @@ import com.proyecto.servicios.model.*;
 import com.proyecto.servicios.model.gestopago.CatProductJsonDto;
 import com.proyecto.servicios.model.gestopago.ProductQueryRequest;
 import com.proyecto.servicios.model.gestopago.ProductoAdminRequestDto;
+import com.proyecto.servicios.model.gestopago.ProductoCambioEstadoRequestDto;
 import com.proyecto.servicios.service.AdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -55,6 +56,18 @@ public class AdminController {
         ));
     }
 
+    @PatchMapping("/productos/cambiar-estado")
+    @Operation(summary = "Cambiar estado en lote o individual de productos en catálogo")
+    public ResponseEntity<ApiResponse<Integer>> cambiarEstadoProductos(
+            @Valid @RequestBody ProductoCambioEstadoRequestDto dto) {
+        int actualizados = adminService.cambiarEstadoProductos(dto);
+        return ResponseEntity.ok(ApiResponse.exitoso(
+                "Estado de " + actualizados + " producto(s) actualizado exitosamente.",
+                actualizados,
+                HttpStatus.OK.value()
+        ));
+    }
+
     @PostMapping("/productos/eliminar")
     @Operation(summary = "Eliminar producto del catálogo")
     public ResponseEntity<ApiResponse<Void>> eliminarProducto(
@@ -83,6 +96,18 @@ public class AdminController {
         return ResponseEntity.ok(ApiResponse.exitoso(
                 "Usuario actualizado exitosamente.",
                 actualizado,
+                HttpStatus.OK.value()
+        ));
+    }
+
+    @PostMapping("/clientes/reactivar")
+    @Operation(summary = "Reactivar cliente y usuario desde administración")
+    public ResponseEntity<ApiResponse<ClienteResponseDto>> reactivarCliente(
+            @Valid @RequestBody ClienteBajaRequestDto dto) {
+        ClienteResponseDto reactivado = adminService.reactivarCliente(dto);
+        return ResponseEntity.ok(ApiResponse.exitoso(
+                "Cliente reactivado exitosamente.",
+                reactivado,
                 HttpStatus.OK.value()
         ));
     }

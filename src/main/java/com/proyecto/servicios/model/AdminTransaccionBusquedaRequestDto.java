@@ -3,6 +3,7 @@ package com.proyecto.servicios.model;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Getter
@@ -13,6 +14,9 @@ public class AdminTransaccionBusquedaRequestDto {
     private String estado;
     private String upc;
     private String idProducto;
+    private String busqueda;
+    private BigDecimal montoMin;
+    private BigDecimal montoMax;
     private LocalDate fechaInicio;
     private LocalDate fechaFin;
     private Integer page;

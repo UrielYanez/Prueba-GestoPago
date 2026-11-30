@@ -59,12 +59,13 @@ public class ProductServiceImpl implements ProductService {
     public PaginatedResponse<CatProductJsonDto> buscarProductosPaginado(ProductoBusquedaRequestDto request) {
         List<CatProductJsonDto> todos = getProductListFromMongo();
         ProductoBusquedaRequestDto filtro = request != null ? request : new ProductoBusquedaRequestDto();
-        boolean incluirInactivos = esAdministradorActual() && Boolean.TRUE.equals(filtro.getIncluirInactivos());
+        boolean esAdmin = esAdministradorActual();
+        boolean incluirInactivos = esAdmin && Boolean.TRUE.equals(filtro.getIncluirInactivos());
 
         Comparator<CatProductJsonDto> comparador = resolverComparador(filtro.getOrdenarPor());
 
         List<CatProductJsonDto> filtrados = todos.stream()
-                .filter(p -> incluirInactivos || p.getStatus() == null || p.getStatus() == ProductStatusEnum.ACTIVE)
+                .filter(p -> coincideEstadoAdmin(p, filtro.getEstado(), esAdmin, incluirInactivos))
                 .filter(p -> coincideCategoria(p, filtro.getIdCatTipoServicio()))
                 .filter(p -> coincideServicio(p, filtro.getIdServicio()))
                 .filter(p -> coincideProveedor(p, filtro.getProveedor()))
@@ -103,8 +104,9 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public CatalogoFiltrosResponseDto obtenerFiltrosCatalogo(ProductoBusquedaRequestDto request) {
         ProductoBusquedaRequestDto filtro = request != null ? request : new ProductoBusquedaRequestDto();
+        boolean incluirInactivos = esAdministradorActual() && Boolean.TRUE.equals(filtro.getIncluirInactivos());
         List<CatProductJsonDto> activos = getProductListFromMongo().stream()
-                .filter(p -> p.getStatus() == null || p.getStatus() == ProductStatusEnum.ACTIVE)
+                .filter(p -> incluirInactivos || p.getStatus() == null || p.getStatus() == ProductStatusEnum.ACTIVE)
                 .toList();
 
         List<CatProductJsonDto> paraCategorias = activos.stream()
@@ -215,6 +217,22 @@ public class ProductServiceImpl implements ProductService {
             ).thenComparing(p -> safeStr(p.getProducto()), String.CASE_INSENSITIVE_ORDER);
             default -> Comparator.comparing(p -> safeStr(p.getProducto()), String.CASE_INSENSITIVE_ORDER);
         };
+    }
+
+    private boolean coincideEstadoAdmin(CatProductJsonDto p, String estadoFiltro, boolean esAdmin, boolean incluirInactivos) {
+        ProductStatusEnum prodStatus = p.getStatus() != null ? p.getStatus() : ProductStatusEnum.ACTIVE;
+        if (!esAdmin) {
+            return prodStatus == ProductStatusEnum.ACTIVE;
+        }
+        if (estadoFiltro != null && !estadoFiltro.isBlank() && !"TODOS".equalsIgnoreCase(estadoFiltro.trim())) {
+            try {
+                ProductStatusEnum esperado = ProductStatusEnum.valueOf(estadoFiltro.trim().toUpperCase(Locale.ROOT));
+                return prodStatus == esperado;
+            } catch (IllegalArgumentException ignored) {
+                return true;
+            }
+        }
+        return incluirInactivos || prodStatus == ProductStatusEnum.ACTIVE;
     }
 
     private String safeStr(String value) {
