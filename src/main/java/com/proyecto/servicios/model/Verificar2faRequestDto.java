@@ -23,5 +23,7 @@ public class Verificar2faRequestDto {
     private String codigo2fa;
 
     private Boolean forzarCierreSesion;
+
+    private Boolean solicitarRevincularQr;
 }
 

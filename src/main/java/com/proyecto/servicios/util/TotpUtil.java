@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Locale;
 
 @Component
 public class TotpUtil {
@@ -31,12 +32,33 @@ public class TotpUtil {
     }
 
     public String construirOtpAuthUri(String correo, String secretBase32) {
-        String cuenta = URLEncoder.encode(ISSUER + ":" + correo, StandardCharsets.UTF_8).replace("+", "%20");
-        String issuerEnc = URLEncoder.encode(ISSUER, StandardCharsets.UTF_8);
+        return construirOtpAuthUri(correo, null, secretBase32);
+    }
+
+    public String construirOtpAuthUri(String correo, String rol, String secretBase32) {
+        String correoNorm = correo != null ? correo.trim().toLowerCase(Locale.ROOT) : "";
+        String dominio = null;
+        int atIdx = correoNorm.indexOf('@');
+        if (atIdx >= 0 && atIdx + 1 < correoNorm.length()) {
+            dominio = correoNorm.substring(atIdx + 1);
+        }
+
+        String baseIssuer = "ADMIN".equalsIgnoreCase(rol) ? "GestoPago Admin" : ISSUER;
+        String issuerDistintivo = (dominio != null && !dominio.isBlank())
+                ? baseIssuer + " (" + dominio + ")"
+                : baseIssuer;
+
+        String issuerEnc = urlEncodePath(issuerDistintivo);
+        String correoEnc = urlEncodePath(correoNorm);
+        String label = issuerEnc + ":" + correoEnc;
         return String.format(
                 "otpauth://totp/%s?secret=%s&issuer=%s&algorithm=SHA1&digits=%d&period=%d",
-                cuenta, secretBase32, issuerEnc, CODE_DIGITS, TIME_STEP_SECONDS
+                label, secretBase32, issuerEnc, CODE_DIGITS, TIME_STEP_SECONDS
         );
+    }
+
+    private String urlEncodePath(String value) {
+        return URLEncoder.encode(value != null ? value : "", StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     public boolean verificarCodigo(String secretBase32, String codigoIngresado) {

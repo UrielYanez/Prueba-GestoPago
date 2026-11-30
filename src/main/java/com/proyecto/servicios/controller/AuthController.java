@@ -2,6 +2,8 @@ package com.proyecto.servicios.controller;
 
 import com.proyecto.servicios.config.JwtAuthFilter;
 import com.proyecto.servicios.model.ApiResponse;
+import com.proyecto.servicios.model.ConfirmarVinculacion2faRequestDto;
+import com.proyecto.servicios.model.IniciarVinculacion2faRequestDto;
 import com.proyecto.servicios.model.LoginRequestDto;
 import com.proyecto.servicios.model.LoginResponseDto;
 import com.proyecto.servicios.model.Recuperar2faRequestDto;
@@ -56,11 +58,12 @@ public class AuthController {
             HttpServletResponse httpResponse) {
         LoginResponseDto response = authService.verificar2fa(request);
         if (response.getToken() != null && !response.getToken().isBlank()) {
+            boolean isHttps = isHttpsRequest(httpRequest);
             ResponseCookie cookie = ResponseCookie.from(JwtAuthFilter.AUTH_COOKIE_NAME, response.getToken())
                     .httpOnly(true)
-                    .secure(httpRequest.isSecure())
+                    .secure(isHttps)
                     .path("/")
-                    .sameSite("Lax")
+                    .sameSite(isHttps ? "None" : "Lax")
                     .maxAge(Duration.ofHours(10))
                     .build();
             httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -120,11 +123,12 @@ public class AuthController {
     @Operation(summary = "Cerrar sesión activa", description = "Finaliza e invalida inmediatamente la sesión activa del usuario en el servidor.")
     public ResponseEntity<ApiResponse<Void>> logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         authService.logout();
+        boolean isHttps = isHttpsRequest(httpRequest);
         ResponseCookie expiredCookie = ResponseCookie.from(JwtAuthFilter.AUTH_COOKIE_NAME, "")
                 .httpOnly(true)
-                .secure(httpRequest.isSecure())
+                .secure(isHttps)
                 .path("/")
-                .sameSite("Lax")
+                .sameSite(isHttps ? "None" : "Lax")
                 .maxAge(0)
                 .build();
         httpResponse.addHeader(HttpHeaders.SET_COOKIE, expiredCookie.toString());
@@ -146,5 +150,33 @@ public class AuthController {
                 HttpStatus.OK.value()
         );
         return ResponseEntity.ok(respuesta);
+    }
+
+    @PostMapping("/2fa/iniciar-vinculacion")
+    @Operation(summary = "Generar nuevo QR 2FA para la sesión activa", description = "Valida la contraseña actual y genera una nueva clave TOTP diferenciada por correo y rol para vincular o revincular Google Authenticator.")
+    public ResponseEntity<ApiResponse<LoginResponseDto>> iniciarVinculacion2fa(
+            @Valid @RequestBody IniciarVinculacion2faRequestDto request) {
+        LoginResponseDto response = authService.iniciarVinculacion2fa(request);
+        return ResponseEntity.ok(ApiResponse.exitoso(
+                "Código QR generado. Escanea la clave en Google Authenticator y confirma con un código de 6 dígitos.",
+                response,
+                HttpStatus.OK.value()
+        ));
+    }
+
+    @PostMapping("/2fa/confirmar-vinculacion")
+    @Operation(summary = "Confirmar vinculación de Google Authenticator", description = "Valida el primer código de 6 dígitos generado por Google Authenticator y marca TOTP como configurado.")
+    public ResponseEntity<ApiResponse<LoginResponseDto>> confirmarVinculacion2fa(
+            @Valid @RequestBody ConfirmarVinculacion2faRequestDto request) {
+        LoginResponseDto response = authService.confirmarVinculacion2fa(request);
+        return ResponseEntity.ok(ApiResponse.exitoso(
+                "Google Authenticator vinculado correctamente.",
+                response,
+                HttpStatus.OK.value()
+        ));
+    }
+
+    private boolean isHttpsRequest(HttpServletRequest req) {
+        return req.isSecure() || "https".equalsIgnoreCase(req.getHeader("X-Forwarded-Proto"));
     }
 }
