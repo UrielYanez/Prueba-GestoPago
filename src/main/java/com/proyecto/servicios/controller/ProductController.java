@@ -3,6 +3,7 @@ package com.proyecto.servicios.controller;
 import com.proyecto.servicios.model.ApiResponse;
 import com.proyecto.servicios.model.PaginatedResponse;
 import com.proyecto.servicios.model.gestopago.CatProductJsonDto;
+import com.proyecto.servicios.model.gestopago.CatalogoFiltrosResponseDto;
 import com.proyecto.servicios.model.gestopago.ProductQueryRequest;
 import com.proyecto.servicios.model.gestopago.ProductoBusquedaRequestDto;
 import com.proyecto.servicios.service.ProductService;
@@ -28,11 +29,11 @@ public class ProductController {
     }
 
     @GetMapping("/getProductList")
-    @Operation(summary = "Obtener lista de productos desde MongoDB", description = "Consulta los productos almacenados en la base de datos MongoDB Atlas con su ficha técnica completa.")
+    @Operation(summary = "Obtener lista de productos", description = "Consulta los productos almacenados con su ficha técnica completa.")
     public ResponseEntity<ApiResponse<List<CatProductJsonDto>>> getProductListEndpoint() {
         List<CatProductJsonDto> productos = productService.getProductListFromMongo();
         ApiResponse<List<CatProductJsonDto>> respuesta = ApiResponse.exitoso(
-                "Productos obtenidos exitosamente desde MongoDB.",
+                "Productos obtenidos exitosamente.",
                 productos,
                 HttpStatus.OK.value()
         );
@@ -52,13 +53,36 @@ public class ProductController {
         return ResponseEntity.ok(respuesta);
     }
 
+    @GetMapping("/productos/filtros")
+    @Operation(summary = "Obtener facetas disponibles para filtrar el catálogo", description = "Devuelve categorías, proveedores, tipos de operación y rango de precios disponibles.")
+    public ResponseEntity<ApiResponse<CatalogoFiltrosResponseDto>> obtenerFiltros() {
+        CatalogoFiltrosResponseDto filtros = productService.obtenerFiltrosCatalogo();
+        return ResponseEntity.ok(ApiResponse.exitoso(
+                "Filtros del catálogo obtenidos exitosamente.",
+                filtros,
+                HttpStatus.OK.value()
+        ));
+    }
+
+    @PostMapping("/productos/filtros")
+    @Operation(summary = "Obtener facetas filtradas en cascada", description = "Devuelve categorías, proveedores y rango de precios disponibles según la selección activa.")
+    public ResponseEntity<ApiResponse<CatalogoFiltrosResponseDto>> obtenerFiltrosCascada(
+            @RequestBody(required = false) ProductoBusquedaRequestDto filtro) {
+        CatalogoFiltrosResponseDto filtros = productService.obtenerFiltrosCatalogo(filtro);
+        return ResponseEntity.ok(ApiResponse.exitoso(
+                "Filtros del catálogo obtenidos exitosamente.",
+                filtros,
+                HttpStatus.OK.value()
+        ));
+    }
+
     @PostMapping("/productos/sincronizar")
-    @Operation(summary = "Sincronizar catálogo con MongoDB", description = "Descarga el catálogo desde la API externa de GestoPago y lo guarda en MongoDB Atlas con su ficha técnica completa.")
+    @Operation(summary = "Sincronizar catálogo", description = "Descarga y actualiza el catálogo de productos con su ficha técnica completa.")
     public ResponseEntity<ApiResponse<List<CatProductJsonDto>>> sincronizarProductos() {
         productService.syncProductsToMongo();
         List<CatProductJsonDto> productos = productService.getProductListFromMongo();
         ApiResponse<List<CatProductJsonDto>> respuesta = ApiResponse.exitoso(
-                "Sincronización completada exitosamente. Total de productos en MongoDB: " + productos.size(),
+                "Sincronización completada exitosamente. Total de productos: " + productos.size(),
                 productos,
                 HttpStatus.OK.value()
         );
@@ -66,14 +90,14 @@ public class ProductController {
     }
 
     @PostMapping("/productos/detalle")
-    @Operation(summary = "Obtener detalle o ficha técnica de un producto", description = "Busca en MongoDB Atlas la ficha técnica completa de un producto por su idProducto.")
+    @Operation(summary = "Obtener detalle o ficha técnica de un producto", description = "Busca la ficha técnica completa de un producto por su idProducto.")
     public ResponseEntity<ApiResponse<CatProductJsonDto>> obtenerDetalleProducto(@RequestBody ProductQueryRequest request) {
         if (request == null || request.getIdProducto() == null || request.getIdProducto().isBlank()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("El idProducto es requerido", HttpStatus.BAD_REQUEST.value()));
         }
         return productService.getProductById(request.getIdProducto().trim())
-                .map(p -> ResponseEntity.ok(ApiResponse.exitoso("Ficha técnica obtenida exitosamente de MongoDB.", p, HttpStatus.OK.value())))
+                .map(p -> ResponseEntity.ok(ApiResponse.exitoso("Ficha técnica obtenida exitosamente.", p, HttpStatus.OK.value())))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
-                        .body(ApiResponse.error("Producto no encontrado en catálogo de MongoDB con idProducto: " + request.getIdProducto(), HttpStatus.NOT_FOUND.value())));
+                        .body(ApiResponse.error("Producto no encontrado con idProducto: " + request.getIdProducto(), HttpStatus.NOT_FOUND.value())));
     }
 }
