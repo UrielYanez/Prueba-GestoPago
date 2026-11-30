@@ -76,4 +76,7 @@ public interface TransaccionPagoRepository extends JpaRepository<TransaccionPago
     );
 
     long countByEstado(EstadoTransaccion estado);
+
+    @Query("SELECT COALESCE(SUM(t.monto), 0) FROM TransaccionPago t WHERE t.estado = :estado")
+    BigDecimal sumarMontoPorEstado(@Param("estado") EstadoTransaccion estado);
 }

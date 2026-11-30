@@ -1,6 +1,7 @@
 package com.proyecto.servicios.repositorys.mongo;
 
 import com.proyecto.servicios.entity.mongo.CatProductMongo;
+import com.proyecto.servicios.model.gestopago.ProductStatusEnum;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
@@ -14,4 +15,5 @@ public interface CatProductMongoRepository extends MongoRepository<CatProductMon
     List<CatProductMongo> findByIdProductoIn(Collection<String> idProductos);
     List<CatProductMongo> findByIdServicio(String idServicio);
     List<CatProductMongo> findByIdCatTipoServicio(String idCatTipoServicio);
+    long countByStatus(ProductStatusEnum status);
 }

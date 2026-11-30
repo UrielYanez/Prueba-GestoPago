@@ -16,6 +16,7 @@ import com.proyecto.servicios.service.UsuarioService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,8 @@ import java.util.stream.Collectors;
 @Service
 public class UsuarioServiceImpl implements UsuarioService {
 
+    private static final ZoneId ZONA_MX = ZoneId.of("America/Mexico_City");
+
     private final UsuarioRepository usuarioRepository;
     private final ClienteRepository clienteRepository;
     private final PasswordEncoder passwordEncoder;
@@ -43,6 +46,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional(readOnly = true)
     public PaginatedResponse<UsuarioResponseDto> buscar(UsuarioBusquedaRequestDto dto) {
+        LocalDateTime ahora = LocalDateTime.now(ZONA_MX);
         Specification<Usuario> spec = (root, query, cb) -> {
             List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
 
@@ -55,8 +59,53 @@ public class UsuarioServiceImpl implements UsuarioService {
             if (dto.getCorreo() != null && !dto.getCorreo().isBlank()) {
                 predicates.add(cb.like(cb.lower(root.get("correo")), "%" + dto.getCorreo().trim().toLowerCase() + "%"));
             }
+            if (dto.getRol() != null) {
+                predicates.add(cb.equal(root.get("rol"), dto.getRol()));
+            }
             if (dto.getActivo() != null) {
                 predicates.add(cb.equal(root.get("activo"), dto.getActivo()));
+            }
+            if (dto.getBloqueado() != null) {
+                if (Boolean.TRUE.equals(dto.getBloqueado())) {
+                    predicates.add(cb.and(
+                            cb.isNotNull(root.get("bloqueadoHasta")),
+                            cb.greaterThan(root.get("bloqueadoHasta"), ahora)
+                    ));
+                } else {
+                    predicates.add(cb.or(
+                            cb.isNull(root.get("bloqueadoHasta")),
+                            cb.lessThanOrEqualTo(root.get("bloqueadoHasta"), ahora)
+                    ));
+                }
+            }
+            if (dto.getTotpHabilitado() != null) {
+                if (Boolean.TRUE.equals(dto.getTotpHabilitado())) {
+                    predicates.add(cb.isTrue(root.get("totpHabilitado")));
+                } else {
+                    predicates.add(cb.or(
+                            cb.isNull(root.get("totpHabilitado")),
+                            cb.isFalse(root.get("totpHabilitado"))
+                    ));
+                }
+            }
+            if (dto.getSesionActiva() != null) {
+                if (Boolean.TRUE.equals(dto.getSesionActiva())) {
+                    predicates.add(cb.and(
+                            cb.isNotNull(root.get("sessionIdActivo")),
+                            cb.or(
+                                    cb.isNull(root.get("fechaExpiracionSesion")),
+                                    cb.greaterThan(root.get("fechaExpiracionSesion"), ahora)
+                            )
+                    ));
+                } else {
+                    predicates.add(cb.or(
+                            cb.isNull(root.get("sessionIdActivo")),
+                            cb.and(
+                                    cb.isNotNull(root.get("fechaExpiracionSesion")),
+                                    cb.lessThanOrEqualTo(root.get("fechaExpiracionSesion"), ahora)
+                            )
+                    ));
+                }
             }
 
             return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
@@ -64,7 +113,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         int page = (dto.getPage() != null && dto.getPage() >= 0) ? dto.getPage() : 0;
         int size = (dto.getSize() != null && dto.getSize() > 0) ? dto.getSize() : 10;
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
 
         Page<Usuario> pagina = usuarioRepository.findAll(spec, pageable);
 
@@ -121,8 +170,10 @@ public class UsuarioServiceImpl implements UsuarioService {
     private UsuarioResponseDto mapearAResponse(Usuario u) {
         Long clienteId = u.getCliente() != null ? u.getCliente().getId() : null;
         String rol = u.getRol() != null ? u.getRol().name() : RolEnum.CLIENTE.name();
-        LocalDateTime ahora = LocalDateTime.now(ZoneId.of("America/Mexico_City"));
+        LocalDateTime ahora = LocalDateTime.now(ZONA_MX);
         boolean bloqueado = u.getBloqueadoHasta() != null && u.getBloqueadoHasta().isAfter(ahora);
+        boolean sesionActiva = u.getSessionIdActivo() != null && !u.getSessionIdActivo().isBlank()
+                && (u.getFechaExpiracionSesion() == null || u.getFechaExpiracionSesion().isAfter(ahora));
         return UsuarioResponseDto.builder()
                 .id(u.getId())
                 .clienteId(clienteId)
@@ -130,6 +181,11 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .rol(rol)
                 .activo(u.getActivo())
                 .bloqueado(bloqueado)
+                .totpHabilitado(Boolean.TRUE.equals(u.getTotpHabilitado()))
+                .sesionActiva(sesionActiva)
+                .plataformaActiva(sesionActiva ? u.getPlataformaActiva() : null)
+                .intentosFallidosAuth(u.getIntentosFallidosAuth() != null ? u.getIntentosFallidosAuth() : 0)
+                .fechaInicioSesion(sesionActiva ? u.getFechaInicioSesion() : null)
                 .bloqueadoHasta(u.getBloqueadoHasta())
                 .fechaCreacion(u.getFechaCreacion())
                 .fechaActualizacion(u.getFechaActualizacion())

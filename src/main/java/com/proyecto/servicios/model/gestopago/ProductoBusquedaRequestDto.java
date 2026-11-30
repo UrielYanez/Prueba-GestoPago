@@ -40,6 +40,9 @@ public class ProductoBusquedaRequestDto {
     @Schema(description = "Incluir productos inactivos (uso administrativo)", example = "false")
     private Boolean incluirInactivos;
 
+    @Schema(description = "Filtro administrativo por estado del producto: TODOS, ACTIVE, INACTIVE", example = "ACTIVE")
+    private String estado;
+
     @Schema(description = "Criterio de ordenamiento: NOMBRE_ASC, PRECIO_ASC, PRECIO_DESC, PROVEEDOR_ASC", example = "NOMBRE_ASC")
     private String ordenarPor;
 

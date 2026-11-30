@@ -1108,6 +1108,12 @@ public class PagoServiceImpl implements PagoService {
             throw new BusinessRuleException("El cliente titular de la cuenta se encuentra inactivo.");
         }
 
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
+            return;
+        }
+
         Optional<String> correoAutenticadoOpt = obtenerCorreoAutenticado();
         if (correoAutenticadoOpt.isEmpty() || cliente == null) {
             return;

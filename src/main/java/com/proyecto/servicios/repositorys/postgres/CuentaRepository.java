@@ -1,6 +1,7 @@
 package com.proyecto.servicios.repositorys.postgres;
 
 import com.proyecto.servicios.entity.postgres.Cuenta;
+import com.proyecto.servicios.entity.postgres.EstatusCuenta;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -28,4 +29,6 @@ public interface CuentaRepository extends JpaRepository<Cuenta, Long>, JpaSpecif
 
     @Query("SELECT c FROM Cuenta c LEFT JOIN FETCH c.cliente WHERE c.id = :id")
     Optional<Cuenta> findByIdWithCliente(@Param("id") Long id);
+
+    long countByEstatus(EstatusCuenta estatus);
 }

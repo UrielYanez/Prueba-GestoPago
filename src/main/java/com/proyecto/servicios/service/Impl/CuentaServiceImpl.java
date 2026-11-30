@@ -76,7 +76,8 @@ public class CuentaServiceImpl implements CuentaService {
             List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
 
             if (dto.getNumeroCuenta() != null && !dto.getNumeroCuenta().isBlank()) {
-                predicates.add(cb.equal(root.get("numeroCuenta"), dto.getNumeroCuenta()));
+                predicates.add(cb.like(cb.lower(root.get("numeroCuenta")),
+                        "%" + dto.getNumeroCuenta().trim().toLowerCase(Locale.ROOT) + "%"));
             }
             if (dto.getClienteId() != null) {
                 predicates.add(cb.equal(root.get("cliente").get("id"), dto.getClienteId()));
@@ -84,13 +85,36 @@ public class CuentaServiceImpl implements CuentaService {
             if (dto.getEstatus() != null) {
                 predicates.add(cb.equal(root.get("estatus"), dto.getEstatus()));
             }
+            if (dto.getTitular() != null && !dto.getTitular().isBlank()) {
+                var clienteJoin = root.join("cliente", jakarta.persistence.criteria.JoinType.LEFT);
+                String pat = "%" + dto.getTitular().trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(cb.coalesce(clienteJoin.get("nombre"), "")), pat),
+                        cb.like(cb.lower(cb.coalesce(clienteJoin.get("apellidoPaterno"), "")), pat),
+                        cb.like(cb.lower(cb.coalesce(clienteJoin.get("correoElectronico"), "")), pat)
+                ));
+            }
+            if (dto.getSaldoMin() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("saldo"), dto.getSaldoMin()));
+            }
+            if (dto.getSaldoMax() != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("saldo"), dto.getSaldoMax()));
+            }
 
             return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
         };
 
         int page = (dto.getPage() != null && dto.getPage() >= 0) ? dto.getPage() : 0;
         int size = (dto.getSize() != null && dto.getSize() > 0) ? dto.getSize() : 10;
-        Pageable pageable = PageRequest.of(page, size);
+        Sort sort = Sort.by(Sort.Direction.DESC, "id");
+        if (dto.getOrdenarPor() != null) {
+            sort = switch (dto.getOrdenarPor().trim().toUpperCase(Locale.ROOT)) {
+                case "SALDO_DESC" -> Sort.by(Sort.Direction.DESC, "saldo");
+                case "SALDO_ASC" -> Sort.by(Sort.Direction.ASC, "saldo");
+                default -> Sort.by(Sort.Direction.DESC, "id");
+            };
+        }
+        Pageable pageable = PageRequest.of(page, size, sort);
 
         Page<Cuenta> pagina = cuentaRepository.findAll(spec, pageable);
 
