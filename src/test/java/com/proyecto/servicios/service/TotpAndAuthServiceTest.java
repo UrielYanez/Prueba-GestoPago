@@ -114,7 +114,7 @@ class TotpAndAuthServiceTest {
 
     @Test
     void testLoginPaso1GeneraChallenge2fa() {
-        when(usuarioRepository.findByCorreo("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
+        when(usuarioRepository.findByCorreoIgnoreCase("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
 
         LoginRequestDto req = new LoginRequestDto();
@@ -126,15 +126,20 @@ class TotpAndAuthServiceTest {
 
         assertTrue(resp.getRequiere2fa());
         assertNotNull(resp.getChallengeToken());
-        assertNotNull(resp.getOtpAuthUri());
-        assertNotNull(resp.getSecretManual());
+        assertNull(resp.getOtpAuthUri());
+        assertNull(resp.getSecretManual());
         assertNull(resp.getToken());
         assertEquals("2FA_CHALLENGE", jwtUtil.extraerProposito(resp.getChallengeToken()));
+
+        usuarioMock.setTotpHabilitado(false);
+        LoginResponseDto primerRegistro = authService.login(req);
+        assertNotNull(primerRegistro.getOtpAuthUri());
+        assertNotNull(primerRegistro.getSecretManual());
     }
 
     @Test
     void testVerificar2faExitosoYBloqueoDeSesionesSimultaneasCon409() {
-        when(usuarioRepository.findByCorreo("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
+        when(usuarioRepository.findByCorreoIgnoreCase("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
         when(cuentaRepository.findByClienteId(1L)).thenReturn(List.of(
                 Cuenta.builder().id(1L).numeroCuenta("0000000001").saldo(new BigDecimal("500.00")).estatus(EstatusCuenta.ACTIVA).build()

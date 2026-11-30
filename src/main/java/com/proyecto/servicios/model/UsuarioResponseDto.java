@@ -9,7 +9,10 @@ public class UsuarioResponseDto {
     private Long id;
     private Long clienteId;
     private String correo;
+    private String rol;
     private Boolean activo;
+    private Boolean bloqueado;
+    private java.time.LocalDateTime bloqueadoHasta;
     private java.time.LocalDateTime fechaCreacion;
     private java.time.LocalDateTime fechaActualizacion;
 }

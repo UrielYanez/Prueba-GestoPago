@@ -1,9 +1,11 @@
 package com.proyecto.servicios.config;
 
+import com.proyecto.servicios.entity.postgres.RolEnum;
 import com.proyecto.servicios.entity.postgres.Usuario;
 import com.proyecto.servicios.repositorys.postgres.UsuarioRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +25,7 @@ import java.util.Optional;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     public static final String ATTR_AUTH_ERROR = "AUTH_ERROR_MESSAGE";
+    public static final String AUTH_COOKIE_NAME = "gp_session";
     private static final ZoneId ZONA_MX = ZoneId.of("America/Mexico_City");
 
     private final JwtUtil jwtUtil;
@@ -37,16 +40,31 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        final String authHeader = request.getHeader("Authorization");
+        String token = extraerToken(request);
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        if (token == null || token.isBlank()) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        final String token = authHeader.substring(7);
         autenticarTokenSiEsValido(token, request);
         filterChain.doFilter(request, response);
+    }
+
+    private String extraerToken(HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            return authHeader.substring(7);
+        }
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (AUTH_COOKIE_NAME.equals(cookie.getName()) && cookie.getValue() != null && !cookie.getValue().isBlank()) {
+                    return cookie.getValue();
+                }
+            }
+        }
+        return null;
     }
 
     private void autenticarTokenSiEsValido(String token, HttpServletRequest request) {
@@ -59,7 +77,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 request.setAttribute(ATTR_AUTH_ERROR, "Token JWT inválido, expirado o de propósito no autorizado.");
                 return;
             }
-            Optional<Usuario> usuarioOpt = usuarioRepository.findByCorreo(correo);
+            Optional<Usuario> usuarioOpt = usuarioRepository.findByCorreoIgnoreCase(correo);
             if (usuarioOpt.isEmpty()) {
                 return;
             }
@@ -67,7 +85,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (!esSesionActivaValida(usuario, token, request)) {
                 return;
             }
-            SimpleGrantedAuthority authority = new SimpleGrantedAuthority("ROLE_USER");
+            RolEnum rol = usuario.getRol() != null ? usuario.getRol() : RolEnum.CLIENTE;
+            SimpleGrantedAuthority authority = new SimpleGrantedAuthority("ROLE_" + rol.name());
             UsernamePasswordAuthenticationToken authToken =
                     new UsernamePasswordAuthenticationToken(correo, null, Collections.singletonList(authority));
             authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -86,7 +105,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String sessionIdUsuario = usuario.getSessionIdActivo();
         String sessionIdToken = jwtUtil.extraerSessionId(token);
 
-        if (sessionIdUsuario != null && !sessionIdUsuario.equals(sessionIdToken)) {
+        if (sessionIdUsuario == null || sessionIdUsuario.isBlank() || !sessionIdUsuario.equals(sessionIdToken)) {
             request.setAttribute(ATTR_AUTH_ERROR, "Tu sesión fue finalizada porque iniciaste sesión en otro dispositivo o cerraste sesión.");
             return false;
         }

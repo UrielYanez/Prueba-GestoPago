@@ -2,6 +2,7 @@ package com.proyecto.servicios.exception;
 
 import com.proyecto.servicios.model.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -139,12 +140,36 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
     }
 
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        log.error("Violación de integridad de datos al guardar registro: {}", ex.getMostSpecificCause().getMessage());
+        String raw = ex.getMostSpecificCause().getMessage() != null
+                ? ex.getMostSpecificCause().getMessage().toLowerCase()
+                : "";
+        if (raw.contains("duplicate key") || raw.contains("unique")) {
+            return new ResponseEntity<>(
+                    ApiResponse.error(
+                            "Algunos de los datos ingresados (correo, CURP o RFC) ya se encuentran registrados.",
+                            HttpStatus.CONFLICT.value()
+                    ),
+                    HttpStatus.CONFLICT
+            );
+        }
+        return new ResponseEntity<>(
+                ApiResponse.error(
+                        "No fue posible guardar la información porque uno de los datos ya existe o no cumple con el formato permitido. Verifica tus datos e intenta nuevamente.",
+                        HttpStatus.BAD_REQUEST.value()
+                ),
+                HttpStatus.BAD_REQUEST
+        );
+    }
+
     // 10. Captura genérica de cualquier error inesperado para evitar fugas de SQL o stacktraces
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGenericException(Exception ex) {
         log.error("Excepción inesperada no controlada: {}", ex.getMessage(), ex);
         ApiResponse<Void> response = ApiResponse.error(
-                "Ocurrió un error interno en el servidor. Por favor intenta más tarde.",
+                "No fue posible completar la solicitud en este momento. Por favor intenta más tarde.",
                 HttpStatus.INTERNAL_SERVER_ERROR.value()
         );
         return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);

@@ -41,11 +41,17 @@ public class ClienteController {
         return new ResponseEntity<>(respuesta, HttpStatus.CREATED);
     }
 
-    /**
-     * POST /clientes/buscar
-     * Único endpoint de consulta combinada y dinámica (paginada).
-     * Recibe los criterios y paginación en el Request DTO mediante @RequestBody.
-     */
+    @PostMapping("/mi-perfil")
+    public ResponseEntity<ApiResponse<ClienteResponseDto>> obtenerMiPerfil() {
+        ClienteResponseDto perfil = clienteService.obtenerMiPerfil();
+        ApiResponse<ClienteResponseDto> respuesta = ApiResponse.exitoso(
+                "Perfil obtenido exitosamente.",
+                perfil,
+                HttpStatus.OK.value()
+        );
+        return ResponseEntity.ok(respuesta);
+    }
+
     @PostMapping("/buscar")
     public ResponseEntity<ApiResponse<PaginatedResponse<ClienteResponseDto>>> buscar(
             @Valid @RequestBody ClienteBusquedaRequestDto dto) {

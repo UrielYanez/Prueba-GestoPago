@@ -31,4 +31,5 @@ public class LoginResponseDto {
     private Boolean totpConfigurado;
     private String otpAuthUri;
     private String secretManual;
+    private String rol;
 }
