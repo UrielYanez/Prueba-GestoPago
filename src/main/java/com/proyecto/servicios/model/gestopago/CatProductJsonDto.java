@@ -54,4 +54,16 @@ public class CatProductJsonDto {
 
     @Schema(description = "Estatus operativo del producto en catálogo", example = "ACTIVE")
     private ProductStatusEnum status;
+
+    @Schema(description = "URL del logotipo oficial del proveedor/servicio en GestoPago", example = "https://gestopago.portalventas.net/sistema/images/gestopago/servicios/124.png")
+    private String imagenUrl;
+
+    @Schema(description = "URL de la imagen de ayuda para localizar la referencia del servicio", example = "https://gestopago.portalventas.net/sistema/images/gestopago/referencias/79.jpg")
+    private String imagenAyudaUrl;
+
+    @Schema(description = "Etiqueta descriptiva para el campo de referencia según tipoReferencia", example = "Número telefónico (10 dígitos)")
+    private String etiquetaReferencia;
+
+    @Schema(description = "Indica si el monto del producto es variable o abierto para pago", example = "false")
+    private Boolean esMontoVariable;
 }
