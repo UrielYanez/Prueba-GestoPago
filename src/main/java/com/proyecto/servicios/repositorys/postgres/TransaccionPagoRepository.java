@@ -5,6 +5,7 @@ import com.proyecto.servicios.entity.postgres.TransaccionPago;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -15,7 +16,7 @@ import java.util.Collection;
 import java.util.Optional;
 
 @Repository
-public interface TransaccionPagoRepository extends JpaRepository<TransaccionPago, Long> {
+public interface TransaccionPagoRepository extends JpaRepository<TransaccionPago, Long>, JpaSpecificationExecutor<TransaccionPago> {
     Optional<TransaccionPago> findByUpc(String upc);
     Optional<TransaccionPago> findByIdTxProveedor(String idTxProveedor);
     Optional<TransaccionPago> findByIdOperacionCliente(String idOperacionCliente);
@@ -44,6 +45,21 @@ public interface TransaccionPagoRepository extends JpaRepository<TransaccionPago
             Pageable pageable
     );
 
+    @Query(
+            value = "SELECT t FROM TransaccionPago t JOIN FETCH t.cuenta c JOIN FETCH c.cliente cl " +
+                    "WHERE LOWER(cl.correoElectronico) = LOWER(:correo) " +
+                    "AND (:numeroCuenta IS NULL OR c.numeroCuenta = :numeroCuenta) " +
+                    "ORDER BY t.fechaTransaccion DESC",
+            countQuery = "SELECT COUNT(t) FROM TransaccionPago t JOIN t.cuenta c JOIN c.cliente cl " +
+                    "WHERE LOWER(cl.correoElectronico) = LOWER(:correo) " +
+                    "AND (:numeroCuenta IS NULL OR c.numeroCuenta = :numeroCuenta)"
+    )
+    Page<TransaccionPago> findHistorialPorCorreoClienteTodos(
+            @Param("correo") String correo,
+            @Param("numeroCuenta") String numeroCuenta,
+            Pageable pageable
+    );
+
     @Query("SELECT COUNT(t) > 0 FROM TransaccionPago t WHERE t.cuenta.numeroCuenta = :numeroCuenta " +
            "AND t.idProducto = :idProducto AND t.monto = :monto " +
            "AND ((:telefono IS NULL AND t.telefono IS NULL) OR t.telefono = :telefono) " +
@@ -58,4 +74,6 @@ public interface TransaccionPagoRepository extends JpaRepository<TransaccionPago
             @Param("estados") Collection<EstadoTransaccion> estados,
             @Param("desde") LocalDateTime desde
     );
+
+    long countByEstado(EstadoTransaccion estado);
 }

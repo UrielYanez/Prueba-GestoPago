@@ -1,5 +1,6 @@
 package com.proyecto.servicios.service;
 
+import com.proyecto.servicios.entity.postgres.DepositoCuenta;
 import com.proyecto.servicios.entity.postgres.TransaccionPago;
 import java.math.BigDecimal;
 
@@ -17,7 +18,16 @@ public interface EmailService {
     void enviarPinTransaccion(String destinatario, String nombreCliente, String pin, BigDecimal monto, String producto);
 
     /**
-     * Envía el comprobante / ticket de pago exitoso al cliente (incluyendo PIN si es tarjeta de regalo).
+     * Envía el comprobante / ticket de pago (exitoso, rechazado o pendiente) al cliente.
      */
     void enviarComprobantePago(String destinatario, String nombreCliente, TransaccionPago transaccion);
+
+    /**
+     * Envía el comprobante de depósito / ingreso de saldo a una cuenta.
+     */
+    void enviarComprobanteDeposito(String destinatario, String nombreCliente, DepositoCuenta deposito);
+
+    void enviarCodigoRecuperacionPassword(String destinatario, String nombreCliente, String codigo);
+
+    void enviarConfirmacionCambioPassword(String destinatario, String nombreCliente);
 }

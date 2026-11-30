@@ -16,6 +16,8 @@ public interface ConfirmacionPinRepository extends JpaRepository<ConfirmacionPin
     @Query("SELECT p FROM ConfirmacionPin p WHERE p.cuenta.numeroCuenta = :numeroCuenta AND p.utilizado = false AND p.fechaExpiracion > :ahora ORDER BY p.fechaCreacion DESC LIMIT 1")
     Optional<ConfirmacionPin> findPinActivo(@Param("numeroCuenta") String numeroCuenta, @Param("ahora") LocalDateTime ahora);
 
+    Optional<ConfirmacionPin> findTopByCuentaIdOrderByFechaCreacionDesc(Long cuentaId);
+
     @Modifying
     @Query("UPDATE ConfirmacionPin p SET p.utilizado = true WHERE p.cuenta.id = :cuentaId AND p.utilizado = false")
     void invalidarPinesAnteriores(@Param("cuentaId") Long cuentaId);
