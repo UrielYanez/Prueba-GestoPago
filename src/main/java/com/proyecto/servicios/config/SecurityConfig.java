@@ -35,7 +35,7 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final ObjectMapper objectMapper;
 
-    @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,http://localhost:4173,http://127.0.0.1:5173,https://*.up.railway.app,https://*.vercel.app}")
+    @Value("${app.cors.allowed-origins:http://localhost:5173,http://localhost:3000,http://localhost:4173,http://127.0.0.1:5173,https://*.onrender.com,https://*.vercel.app}")
     private String allowedOriginsRaw;
 
     public SecurityConfig(JwtUtil jwtUtil, UsuarioRepository usuarioRepository) {
