@@ -3,6 +3,7 @@ package com.proyecto.servicios.model;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import lombok.*;
 import java.math.BigDecimal;
@@ -16,6 +17,7 @@ import java.math.BigDecimal;
 public class ProcesarPagoRequestDto {
 
     @NotBlank(message = "El número de cuenta es obligatorio")
+    @Pattern(regexp = "^\\d{10}$", message = "El número de cuenta debe contener exactamente 10 dígitos")
     @Schema(description = "Número de cuenta origen (10 dígitos)", example = "0000000001")
     private String numeroCuenta;
 
@@ -46,6 +48,7 @@ public class ProcesarPagoRequestDto {
     private String referencia;
 
     @NotBlank(message = "El PIN de confirmación es obligatorio")
+    @Pattern(regexp = "^\\d{6}$", message = "El PIN de confirmación debe contener exactamente 6 dígitos")
     @Schema(description = "Código PIN de 6 dígitos recibido por correo electrónico", example = "849201")
     private String pin;
 

@@ -5,7 +5,9 @@ import com.proyecto.servicios.model.ComprobantePagoResponseDto;
 import com.proyecto.servicios.model.ConciliarPagoRequestDto;
 import com.proyecto.servicios.model.HistorialPagosRequestDto;
 import com.proyecto.servicios.model.PaginatedResponse;
+import com.proyecto.servicios.model.ProcesarCarritoRequestDto;
 import com.proyecto.servicios.model.ProcesarPagoRequestDto;
+import com.proyecto.servicios.model.ResultadoCarritoPagoResponseDto;
 import com.proyecto.servicios.model.SolicitudPinRequestDto;
 import com.proyecto.servicios.service.PagoService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,13 +47,29 @@ public class PagoController {
     @PostMapping("/procesar")
     @Operation(
             summary = "Procesar pago y enviar a GestoPago",
-            description = "Verifica identidad del cliente, catálogo en MongoDB (anti-manipulación de montos), concurrencia con bloqueo pesimista, idempotencia, PIN OTP, cifra con AES-256-CBC y ejecuta el pago en 2 fases con GestoPago sendTx.do."
+            description = "Verifica identidad del cliente, catálogo de productos, concurrencia con bloqueo pesimista, idempotencia, PIN OTP, cifra con AES-256-CBC y ejecuta el pago con GestoPago."
     )
     public ResponseEntity<ApiResponse<ComprobantePagoResponseDto>> procesarPago(@Valid @RequestBody ProcesarPagoRequestDto request) {
         ComprobantePagoResponseDto comprobante = pagoService.procesarPago(request);
         ApiResponse<ComprobantePagoResponseDto> respuesta = ApiResponse.exitoso(
-                "Pago procesado exitosamente por GestoPago.",
+                "Pago procesado exitosamente.",
                 comprobante,
+                HttpStatus.OK.value()
+        );
+        return ResponseEntity.ok(respuesta);
+    }
+
+    @PostMapping("/procesar-lote")
+    @Operation(
+            summary = "Procesar carrito de compras multi-producto",
+            description = "Valida un único PIN OTP, verifica saldo total y procesa cada producto y cantidad seleccionada devolviendo resultados individuales y reembolsos automáticos en caso de rechazo."
+    )
+    public ResponseEntity<ApiResponse<ResultadoCarritoPagoResponseDto>> procesarCarrito(
+            @Valid @RequestBody ProcesarCarritoRequestDto request) {
+        ResultadoCarritoPagoResponseDto resultado = pagoService.procesarCarrito(request);
+        ApiResponse<ResultadoCarritoPagoResponseDto> respuesta = ApiResponse.exitoso(
+                "Lote de operaciones procesado.",
+                resultado,
                 HttpStatus.OK.value()
         );
         return ResponseEntity.ok(respuesta);
