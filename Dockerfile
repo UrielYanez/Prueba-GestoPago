@@ -18,19 +18,19 @@ RUN ./gradlew dependencies --no-daemon
 # Copiar el código fuente
 COPY src /app/src
 
-# Compilar el proyecto saltándose las pruebas para que sea más rápido
-RUN ./gradlew clean build -x test --no-daemon
+# Compilar el fat JAR ejecutable saltándose las pruebas para agilizar el deploy
+RUN ./gradlew clean bootJar -x test --no-daemon
 
 # Etapa 2: Ejecución (Run)
 FROM eclipse-temurin:17-jre-alpine
 
 WORKDIR /app
 
-# Exponer el puerto en el que corre tu app (según application.properties)
+# Exponer el puerto por defecto (Railway inyecta PORT dinámicamente)
 EXPOSE 8081
 
 # Copiar el JAR generado de la etapa de construcción
 COPY --from=builder /app/build/libs/*.jar app.jar
 
-# Comando para ejecutar la aplicación con límites de RAM (Plan Gratuito Render = 512MB)
-ENTRYPOINT ["java", "-Xmx300m", "-XX:MaxMetaspaceSize=128m", "-jar", "app.jar"]
+# Ejecutar ajustando memoria al contenedor de Railway
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]

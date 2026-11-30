@@ -10,6 +10,8 @@ import com.proyecto.servicios.exception.ActiveSessionConflictException;
 import com.proyecto.servicios.exception.BusinessRuleException;
 import com.proyecto.servicios.exception.InvalidCredentialsException;
 import com.proyecto.servicios.exception.ResourceNotFoundException;
+import com.proyecto.servicios.model.ConfirmarVinculacion2faRequestDto;
+import com.proyecto.servicios.model.IniciarVinculacion2faRequestDto;
 import com.proyecto.servicios.model.LoginRequestDto;
 import com.proyecto.servicios.model.LoginResponseDto;
 import com.proyecto.servicios.model.Recuperar2faRequestDto;
@@ -86,9 +88,12 @@ public class AuthServiceImpl implements AuthService {
         usuarioRepository.save(usuario);
 
         String plataforma = normalizarPlataforma(request.getPlataforma());
+        String rolNombre = resolverRolNombre(usuario);
         String challengeToken = jwtUtil.generarChallengeToken(usuario.getCorreo(), plataforma);
         boolean totpConfigurado = Boolean.TRUE.equals(usuario.getTotpHabilitado());
-        String otpAuthUri = !totpConfigurado ? totpUtil.construirOtpAuthUri(usuario.getCorreo(), usuario.getTotpSecret()) : null;
+        String otpAuthUri = !totpConfigurado
+                ? totpUtil.construirOtpAuthUri(usuario.getCorreo(), rolNombre, usuario.getTotpSecret())
+                : null;
         String secretManual = !totpConfigurado ? usuario.getTotpSecret() : null;
 
         return LoginResponseDto.builder()
@@ -99,6 +104,7 @@ public class AuthServiceImpl implements AuthService {
                 .totpConfigurado(totpConfigurado)
                 .otpAuthUri(otpAuthUri)
                 .secretManual(secretManual)
+                .rol(rolNombre)
                 .build();
     }
 
@@ -120,10 +126,40 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessRuleException("Este código 2FA ya fue utilizado recientemente. Espera al siguiente código temporal.");
         }
 
-        if (!esCodigoSegundoFactorValido(usuario, codigo)) {
+        boolean validoTotp = totpUtil.verificarCodigo(usuario.getTotpSecret(), codigo);
+        boolean validoRespaldoCorreo = esCodigoRespaldoCorreoValido(usuario, codigo);
+
+        if (!validoTotp && !validoRespaldoCorreo) {
             registrarIntentoFallido(usuario);
             int restantes = Math.max(0, MAX_INTENTOS_FALLIDOS - usuario.getIntentosFallidosAuth());
             throw new InvalidCredentialsException("Código de verificación 2FA inválido o expirado. Intentos restantes: " + restantes);
+        }
+
+        if (Boolean.TRUE.equals(request.getSolicitarRevincularQr())) {
+            if (!validoRespaldoCorreo) {
+                throw new BusinessRuleException("Para revincular Google Authenticator debes ingresar el código temporal enviado a tu correo electrónico.");
+            }
+            String rolNombre = resolverRolNombre(usuario);
+            usuario.setTotpSecret(totpUtil.generarSecretoBase32());
+            usuario.setTotpHabilitado(false);
+            usuario.setUltimoCodigo2faUsado(null);
+            usuario.setCodigoRecuperacionHash(null);
+            usuario.setExpiracionCodigoRecuperacion(null);
+            usuario.setIntentosFallidosAuth(0);
+            usuario.setBloqueadoHasta(null);
+            usuarioRepository.save(usuario);
+
+            String nuevoChallenge = jwtUtil.generarChallengeToken(usuario.getCorreo(), plataforma);
+            return LoginResponseDto.builder()
+                    .correo(usuario.getCorreo())
+                    .plataforma(plataforma)
+                    .requiere2fa(true)
+                    .challengeToken(nuevoChallenge)
+                    .totpConfigurado(false)
+                    .otpAuthUri(totpUtil.construirOtpAuthUri(usuario.getCorreo(), rolNombre, usuario.getTotpSecret()))
+                    .secretManual(usuario.getTotpSecret())
+                    .rol(rolNombre)
+                    .build();
         }
 
         LocalDateTime ahora = LocalDateTime.now(ZONA_MX);
@@ -143,7 +179,9 @@ public class AuthServiceImpl implements AuthService {
         usuario.setPlataformaActiva(plataforma);
         usuario.setFechaInicioSesion(ahora);
         usuario.setFechaExpiracionSesion(ahora.plusSeconds(expiraEnSegundos));
-        usuario.setTotpHabilitado(true);
+        if (validoTotp) {
+            usuario.setTotpHabilitado(true);
+        }
         usuario.setUltimoCodigo2faUsado(codigo);
         usuario.setCodigoRecuperacionHash(null);
         usuario.setExpiracionCodigoRecuperacion(null);
@@ -190,8 +228,11 @@ public class AuthServiceImpl implements AuthService {
                 "Recuperación de Acceso 2FA (Inicio de Sesión)"
         );
 
+        String rolNombre = resolverRolNombre(usuario);
         boolean mostrarQr = Boolean.TRUE.equals(request.getMostrarQr()) && !Boolean.TRUE.equals(usuario.getTotpHabilitado());
-        String otpAuthUri = mostrarQr ? totpUtil.construirOtpAuthUri(usuario.getCorreo(), usuario.getTotpSecret()) : null;
+        String otpAuthUri = mostrarQr
+                ? totpUtil.construirOtpAuthUri(usuario.getCorreo(), rolNombre, usuario.getTotpSecret())
+                : null;
 
         return LoginResponseDto.builder()
                 .correo(usuario.getCorreo())
@@ -200,7 +241,61 @@ public class AuthServiceImpl implements AuthService {
                 .totpConfigurado(usuario.getTotpHabilitado())
                 .otpAuthUri(otpAuthUri)
                 .secretManual(mostrarQr ? usuario.getTotpSecret() : null)
+                .rol(rolNombre)
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public LoginResponseDto iniciarVinculacion2fa(IniciarVinculacion2faRequestDto request) {
+        Usuario usuario = obtenerUsuarioAutenticado();
+        validarCuentaActivaYSinBloqueo(usuario);
+
+        if (!passwordEncoder.matches(request.getPassword(), usuario.getPassword())) {
+            throw new InvalidCredentialsException("La contraseña actual es incorrecta.");
+        }
+
+        String rolNombre = resolverRolNombre(usuario);
+        usuario.setTotpSecret(totpUtil.generarSecretoBase32());
+        usuario.setTotpHabilitado(false);
+        usuario.setUltimoCodigo2faUsado(null);
+        usuarioRepository.save(usuario);
+
+        return LoginResponseDto.builder()
+                .correo(usuario.getCorreo())
+                .requiere2fa(false)
+                .totpConfigurado(false)
+                .otpAuthUri(totpUtil.construirOtpAuthUri(usuario.getCorreo(), rolNombre, usuario.getTotpSecret()))
+                .secretManual(usuario.getTotpSecret())
+                .rol(rolNombre)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public LoginResponseDto confirmarVinculacion2fa(ConfirmarVinculacion2faRequestDto request) {
+        Usuario usuario = obtenerUsuarioAutenticado();
+        validarCuentaActivaYSinBloqueo(usuario);
+
+        String codigo = request.getCodigo2fa().trim();
+        if (codigo.equals(usuario.getUltimoCodigo2faUsado())) {
+            throw new BusinessRuleException("Este código ya fue utilizado. Espera al siguiente código de Google Authenticator.");
+        }
+        if (!totpUtil.verificarCodigo(usuario.getTotpSecret(), codigo)) {
+            throw new InvalidCredentialsException("El código ingresado no coincide con Google Authenticator.");
+        }
+
+        usuario.setTotpHabilitado(true);
+        usuario.setUltimoCodigo2faUsado(codigo);
+        usuarioRepository.save(usuario);
+
+        return construirRespuestaSesionActiva(
+                usuario,
+                null,
+                usuario.getSessionIdActivo(),
+                usuario.getPlataformaActiva(),
+                jwtUtil.getExpirationSeconds()
+        );
     }
 
     @Override
@@ -339,10 +434,7 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    private boolean esCodigoSegundoFactorValido(Usuario usuario, String codigo) {
-        if (totpUtil.verificarCodigo(usuario.getTotpSecret(), codigo)) {
-            return true;
-        }
+    private boolean esCodigoRespaldoCorreoValido(Usuario usuario, String codigo) {
         LocalDateTime ahora = LocalDateTime.now(ZONA_MX);
         return usuario.getCodigoRecuperacionHash() != null
                 && usuario.getExpiracionCodigoRecuperacion() != null

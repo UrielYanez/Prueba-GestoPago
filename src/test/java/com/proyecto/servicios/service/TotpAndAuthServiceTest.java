@@ -7,9 +7,15 @@ import com.proyecto.servicios.entity.postgres.EstatusCuenta;
 import com.proyecto.servicios.entity.postgres.Usuario;
 import com.proyecto.servicios.exception.ActiveSessionConflictException;
 import com.proyecto.servicios.exception.BusinessRuleException;
+import com.proyecto.servicios.model.ConfirmarVinculacion2faRequestDto;
+import com.proyecto.servicios.model.IniciarVinculacion2faRequestDto;
 import com.proyecto.servicios.model.LoginRequestDto;
 import com.proyecto.servicios.model.LoginResponseDto;
+import com.proyecto.servicios.model.Recuperar2faRequestDto;
 import com.proyecto.servicios.model.Verificar2faRequestDto;
+import com.proyecto.servicios.entity.postgres.RolEnum;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.proyecto.servicios.repositorys.postgres.CuentaRepository;
 import com.proyecto.servicios.repositorys.postgres.UsuarioRepository;
 import com.proyecto.servicios.service.Impl.AuthServiceImpl;
@@ -189,5 +195,78 @@ class TotpAndAuthServiceTest {
         assertEquals("WEB", sesionWeb.getPlataforma());
         assertNotEquals(sesionMovil.getSessionId(), sesionWeb.getSessionId());
         assertEquals(sesionWeb.getSessionId(), usuarioMock.getSessionIdActivo());
+    }
+
+    @Test
+    void testOtpAuthUriDistingueDominioYRolAdminVsCliente() {
+        String uriGmail = totpUtil.construirOtpAuthUri("aguayomar77@gmail.com", "CLIENTE", "SECRET123");
+        String uriOutlookAdmin = totpUtil.construirOtpAuthUri("aguayomar77@outlook.com", "ADMIN", "SECRET456");
+
+        assertTrue(uriGmail.contains("GestoPago%20%28gmail.com%29"));
+        assertTrue(uriGmail.contains("aguayomar77%40gmail.com"));
+        assertTrue(uriOutlookAdmin.contains("GestoPago%20Admin%20%28outlook.com%29"));
+        assertTrue(uriOutlookAdmin.contains("aguayomar77%40outlook.com"));
+        assertNotEquals(uriGmail, uriOutlookAdmin);
+    }
+
+    @Test
+    void testCodigoCorreoNoMarcaTotpHabilitadoYRevincularGeneraNuevoQr() {
+        Usuario adminSinQr = Usuario.builder()
+                .id(20L)
+                .correo("aguayomar77@outlook.com")
+                .password(passwordEncoder.encode("Admin123!"))
+                .rol(RolEnum.ADMIN)
+                .activo(true)
+                .totpHabilitado(false)
+                .totpSecret(totpUtil.generarSecretoBase32())
+                .codigoRecuperacionHash(passwordEncoder.encode("654321"))
+                .expiracionCodigoRecuperacion(java.time.LocalDateTime.now(java.time.ZoneId.of("America/Mexico_City")).plusMinutes(5))
+                .intentosFallidosAuth(0)
+                .build();
+
+        when(usuarioRepository.findByCorreoIgnoreCase("aguayomar77@outlook.com")).thenReturn(Optional.of(adminSinQr));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
+
+        String challenge = jwtUtil.generarChallengeToken("aguayomar77@outlook.com", "WEB");
+        LoginResponseDto loginConCorreo = authService.verificar2fa(Verificar2faRequestDto.builder()
+                .challengeToken(challenge)
+                .codigo2fa("654321")
+                .forzarCierreSesion(false)
+                .build());
+
+        assertNotNull(loginConCorreo.getToken());
+        assertFalse(Boolean.TRUE.equals(adminSinQr.getTotpHabilitado()));
+
+        String secretoAnterior = adminSinQr.getTotpSecret();
+        adminSinQr.setCodigoRecuperacionHash(passwordEncoder.encode("112233"));
+        adminSinQr.setExpiracionCodigoRecuperacion(java.time.LocalDateTime.now(java.time.ZoneId.of("America/Mexico_City")).plusMinutes(5));
+
+        LoginResponseDto revincular = authService.verificar2fa(Verificar2faRequestDto.builder()
+                .challengeToken(jwtUtil.generarChallengeToken("aguayomar77@outlook.com", "WEB"))
+                .codigo2fa("112233")
+                .solicitarRevincularQr(true)
+                .build());
+
+        assertTrue(Boolean.TRUE.equals(revincular.getRequiere2fa()));
+        assertFalse(Boolean.TRUE.equals(revincular.getTotpConfigurado()));
+        assertNotNull(revincular.getOtpAuthUri());
+        assertNotNull(revincular.getSecretManual());
+        assertNotEquals(secretoAnterior, adminSinQr.getTotpSecret());
+        assertTrue(revincular.getOtpAuthUri().contains("GestoPago%20Admin%20%28outlook.com%29"));
+
+        // Probar flujo autenticado /auth/2fa/iniciar-vinculacion + confirmar
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("aguayomar77@outlook.com", null, List.of())
+        );
+        try {
+            LoginResponseDto qr = authService.iniciarVinculacion2fa(new IniciarVinculacion2faRequestDto("Admin123!"));
+            assertNotNull(qr.getOtpAuthUri());
+            String code = totpUtil.generarCodigoActual(adminSinQr.getTotpSecret());
+            LoginResponseDto confirmed = authService.confirmarVinculacion2fa(new ConfirmarVinculacion2faRequestDto(code));
+            assertTrue(Boolean.TRUE.equals(confirmed.getTotpConfigurado()));
+            assertTrue(Boolean.TRUE.equals(adminSinQr.getTotpHabilitado()));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 }
