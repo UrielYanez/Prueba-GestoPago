@@ -16,6 +16,9 @@ public class HistorialPagosRequestDto {
     @Schema(description = "Filtro opcional por número de cuenta del usuario", example = "0000000001")
     private String numeroCuenta;
 
+    @Schema(description = "Filtro opcional por estado: EXITOSA, RECHAZADA, PENDIENTE_CONCILIACION, TODOS", example = "EXITOSA")
+    private String estado;
+
     @Schema(description = "Número de página (base 0)", example = "0")
     private Integer page;
 

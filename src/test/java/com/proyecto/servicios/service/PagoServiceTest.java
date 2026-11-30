@@ -23,6 +23,8 @@ import com.proyecto.servicios.repositorys.postgres.TransaccionPagoRepository;
 import com.proyecto.servicios.repositorys.postgres.UsuarioRepository;
 import com.proyecto.servicios.service.Impl.PagoServiceImpl;
 import com.proyecto.servicios.util.AesEncryptionUtil;
+import com.proyecto.servicios.util.TotpUtil;
+import com.proyecto.servicios.util.TotpUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,10 +92,14 @@ class PagoServiceTest {
 
     private Cuenta cuentaMock;
     private Cliente clienteMock;
+    private Usuario usuarioMock;
+    private String totpSecret;
+    private final TotpUtil totpUtil = new TotpUtil();
 
     @BeforeEach
     void setUp() throws Exception {
         SecurityContextHolder.clearContext();
+        totpSecret = totpUtil.generarSecretoBase32();
 
         clienteMock = Cliente.builder()
                 .id(1L)
@@ -103,6 +109,14 @@ class PagoServiceTest {
                 .activo(true)
                 .build();
 
+        usuarioMock = Usuario.builder()
+                .id(1L)
+                .correo("aguayomar77@gmail.com")
+                .totpSecret(totpSecret)
+                .activo(true)
+                .cliente(clienteMock)
+                .build();
+
         cuentaMock = Cuenta.builder()
                 .id(10L)
                 .numeroCuenta("0000000001")
@@ -110,6 +124,8 @@ class PagoServiceTest {
                 .estatus(EstatusCuenta.ACTIVA)
                 .cliente(clienteMock)
                 .build();
+
+        pagoService.setTotpUtil(totpUtil);
 
         Field apiKeyField = PagoServiceImpl.class.getDeclaredField("apiKey");
         apiKeyField.setAccessible(true);
@@ -183,6 +199,7 @@ class PagoServiceTest {
 
     @Test
     void testProcesarPagoRecargaExitosa() {
+        String validOtp = totpUtil.generarCodigoActual(totpSecret);
         ProcesarPagoRequestDto req = ProcesarPagoRequestDto.builder()
                 .numeroCuenta("0000000001")
                 .idServicio("1")
@@ -191,17 +208,8 @@ class PagoServiceTest {
                 .bandera(true)
                 .telefono("5512345678")
                 .referencia(null)
-                .pin("123456")
+                .pin(validOtp)
                 .idOperacionCliente("uuid-op-100")
-                .build();
-
-        ConfirmacionPin pinMock = ConfirmacionPin.builder()
-                .id(5L)
-                .cuenta(cuentaMock)
-                .pinHash("hashed-pin")
-                .intentos(0)
-                .utilizado(false)
-                .fechaExpiracion(LocalDateTime.now(ZONA_MX).plusMinutes(5))
                 .build();
 
         GestoPagoToken tokenMock = new GestoPagoToken();
@@ -220,8 +228,7 @@ class PagoServiceTest {
                 """;
 
         when(cuentaRepository.findByNumeroCuentaForUpdate("0000000001")).thenReturn(Optional.of(cuentaMock));
-        when(confirmacionPinRepository.findPinActivo(eq("0000000001"), any())).thenReturn(Optional.of(pinMock));
-        when(passwordEncoder.matches("123456", "hashed-pin")).thenReturn(true);
+        when(usuarioRepository.findByCorreoIgnoreCase("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
         when(aesEncryptionUtil.encryptPayload(any())).thenReturn("signed-encrypted-payload");
         when(gestoPagoTokenService.obtenerTokenActivo(83, "GPS83-TPV-17")).thenReturn(Optional.of(tokenMock));
         when(transactionClient.sendTx(anyString(), anyString(), anyString(), anyString())).thenReturn(xmlExito);
@@ -242,8 +249,9 @@ class PagoServiceTest {
         assertEquals(new BigDecimal("400.00"), resp.getNuevoSaldoCuenta());
         assertEquals(new BigDecimal("400.00"), cuentaMock.getSaldo());
         assertEquals("5512345678", resp.getTelefono());
+        assertEquals("aguayomar77@gmail.com", resp.getCorreoTitular());
+        assertEquals("Uriel Aguayo", resp.getNombreTitular());
         assertTrue(resp.getBandera());
-        assertTrue(pinMock.getUtilizado());
 
         verify(cuentaRepository).findByNumeroCuentaForUpdate("0000000001");
         verify(cuentaRepository).save(cuentaMock);
@@ -253,6 +261,7 @@ class PagoServiceTest {
 
     @Test
     void testProcesarPagoServicioGiftCardExitoso() {
+        String validOtp = totpUtil.generarCodigoActual(totpSecret);
         ProcesarPagoRequestDto req = ProcesarPagoRequestDto.builder()
                 .numeroCuenta("0000000001")
                 .idServicio("2")
@@ -261,16 +270,7 @@ class PagoServiceTest {
                 .bandera(false)
                 .telefono(null)
                 .referencia("AMAZON-GIFT-REF")
-                .pin("123456")
-                .build();
-
-        ConfirmacionPin pinMock = ConfirmacionPin.builder()
-                .id(6L)
-                .cuenta(cuentaMock)
-                .pinHash("hashed-pin")
-                .intentos(0)
-                .utilizado(false)
-                .fechaExpiracion(LocalDateTime.now(ZONA_MX).plusMinutes(5))
+                .pin(validOtp)
                 .build();
 
         GestoPagoToken tokenMock = new GestoPagoToken();
@@ -290,8 +290,7 @@ class PagoServiceTest {
                 """;
 
         when(cuentaRepository.findByNumeroCuentaForUpdate("0000000001")).thenReturn(Optional.of(cuentaMock));
-        when(confirmacionPinRepository.findPinActivo(eq("0000000001"), any())).thenReturn(Optional.of(pinMock));
-        when(passwordEncoder.matches("123456", "hashed-pin")).thenReturn(true);
+        when(usuarioRepository.findByCorreoIgnoreCase("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
         when(aesEncryptionUtil.encryptPayload(any())).thenReturn("signed-encrypted-payload");
         when(gestoPagoTokenService.obtenerTokenActivo(83, "GPS83-TPV-17")).thenReturn(Optional.of(tokenMock));
         when(transactionClient.sendTx(anyString(), anyString(), anyString(), anyString())).thenReturn(xmlGiftCard);
@@ -351,6 +350,7 @@ class PagoServiceTest {
 
     @Test
     void testProcesarPagoPinIncorrecto() {
+        String wrongOtp = "999999".equals(totpUtil.generarCodigoActual(totpSecret)) ? "888888" : "999999";
         ProcesarPagoRequestDto req = ProcesarPagoRequestDto.builder()
                 .numeroCuenta("0000000001")
                 .idServicio("1")
@@ -358,31 +358,21 @@ class PagoServiceTest {
                 .precio(new BigDecimal("100.00"))
                 .bandera(true)
                 .telefono("5512345678")
-                .pin("999999")
-                .build();
-
-        ConfirmacionPin pinMock = ConfirmacionPin.builder()
-                .id(5L)
-                .cuenta(cuentaMock)
-                .pinHash("hashed-pin")
-                .intentos(0)
-                .utilizado(false)
-                .fechaExpiracion(LocalDateTime.now(ZONA_MX).plusMinutes(5))
+                .pin(wrongOtp)
                 .build();
 
         when(cuentaRepository.findByNumeroCuentaForUpdate("0000000001")).thenReturn(Optional.of(cuentaMock));
-        when(confirmacionPinRepository.findPinActivo(eq("0000000001"), any())).thenReturn(Optional.of(pinMock));
-        when(passwordEncoder.matches("999999", "hashed-pin")).thenReturn(false);
+        when(usuarioRepository.findByCorreoIgnoreCase("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
 
         BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> pagoService.procesarPago(req));
-        assertTrue(ex.getMessage().contains("PIN de seguridad es incorrecto"));
-        assertEquals(1, pinMock.getIntentos());
+        assertTrue(ex.getMessage().contains("Google Authenticator"));
         verify(cuentaRepository, never()).save(cuentaMock);
         verify(transactionClient, never()).sendTx(any(), any(), any(), any());
     }
 
     @Test
     void testProcesarPagoProveedorRechazaYCompensaSaldo() {
+        String validOtp = totpUtil.generarCodigoActual(totpSecret);
         ProcesarPagoRequestDto req = ProcesarPagoRequestDto.builder()
                 .numeroCuenta("0000000001")
                 .idServicio("1")
@@ -390,16 +380,7 @@ class PagoServiceTest {
                 .precio(new BigDecimal("100.00"))
                 .bandera(true)
                 .telefono("5512345678")
-                .pin("123456")
-                .build();
-
-        ConfirmacionPin pinMock = ConfirmacionPin.builder()
-                .id(5L)
-                .cuenta(cuentaMock)
-                .pinHash("hashed-pin")
-                .intentos(0)
-                .utilizado(false)
-                .fechaExpiracion(LocalDateTime.now(ZONA_MX).plusMinutes(5))
+                .pin(validOtp)
                 .build();
 
         GestoPagoToken tokenMock = new GestoPagoToken();
@@ -418,8 +399,7 @@ class PagoServiceTest {
                 """;
 
         when(cuentaRepository.findByNumeroCuentaForUpdate("0000000001")).thenReturn(Optional.of(cuentaMock));
-        when(confirmacionPinRepository.findPinActivo(eq("0000000001"), any())).thenReturn(Optional.of(pinMock));
-        when(passwordEncoder.matches("123456", "hashed-pin")).thenReturn(true);
+        when(usuarioRepository.findByCorreoIgnoreCase("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
         when(aesEncryptionUtil.encryptPayload(any())).thenReturn("signed-payload");
         when(gestoPagoTokenService.obtenerTokenActivo(83, "GPS83-TPV-17")).thenReturn(Optional.of(tokenMock));
         when(transactionClient.sendTx(anyString(), anyString(), anyString(), anyString())).thenReturn(xmlError);
@@ -557,6 +537,7 @@ class PagoServiceTest {
 
     @Test
     void testProcesarPagoTimeoutMarcaPendienteConciliacionSinReembolsoPrematuro() {
+        String validOtp = totpUtil.generarCodigoActual(totpSecret);
         ProcesarPagoRequestDto req = ProcesarPagoRequestDto.builder()
                 .numeroCuenta("0000000001")
                 .idServicio("124")
@@ -564,24 +545,14 @@ class PagoServiceTest {
                 .precio(new BigDecimal("100.00"))
                 .bandera(true)
                 .telefono("5512345678")
-                .pin("123456")
-                .build();
-
-        ConfirmacionPin pinMock = ConfirmacionPin.builder()
-                .id(5L)
-                .cuenta(cuentaMock)
-                .pinHash("hashed-pin")
-                .intentos(0)
-                .utilizado(false)
-                .fechaExpiracion(LocalDateTime.now(ZONA_MX).plusMinutes(5))
+                .pin(validOtp)
                 .build();
 
         GestoPagoToken tokenMock = new GestoPagoToken();
         tokenMock.setToken("jwt-gestopago-token");
 
         when(cuentaRepository.findByNumeroCuentaForUpdate("0000000001")).thenReturn(Optional.of(cuentaMock));
-        when(confirmacionPinRepository.findPinActivo(eq("0000000001"), any())).thenReturn(Optional.of(pinMock));
-        when(passwordEncoder.matches("123456", "hashed-pin")).thenReturn(true);
+        when(usuarioRepository.findByCorreoIgnoreCase("aguayomar77@gmail.com")).thenReturn(Optional.of(usuarioMock));
         when(aesEncryptionUtil.encryptPayload(any())).thenReturn("signed-payload");
         when(gestoPagoTokenService.obtenerTokenActivo(83, "GPS83-TPV-17")).thenReturn(Optional.of(tokenMock));
         when(transactionClient.sendTx(anyString(), anyString(), anyString(), anyString()))

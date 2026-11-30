@@ -1,5 +1,6 @@
 package com.proyecto.servicios.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import java.math.BigDecimal;
@@ -10,6 +11,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "Detalle del comprobante y ticket de pago emitido")
 public class ComprobantePagoResponseDto {
 
@@ -72,4 +74,10 @@ public class ComprobantePagoResponseDto {
 
     @Schema(description = "Fecha y hora de la transacción")
     private LocalDateTime fechaTransaccion;
+
+    @Schema(description = "Correo del titular (uso administrativo)")
+    private String correoTitular;
+
+    @Schema(description = "Nombre del titular (uso administrativo)")
+    private String nombreTitular;
 }
