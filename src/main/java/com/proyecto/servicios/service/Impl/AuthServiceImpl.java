@@ -4,6 +4,7 @@ import com.proyecto.servicios.config.JwtUtil;
 import com.proyecto.servicios.entity.postgres.Cliente;
 import com.proyecto.servicios.entity.postgres.Cuenta;
 import com.proyecto.servicios.entity.postgres.EstatusCuenta;
+import com.proyecto.servicios.entity.postgres.RolEnum;
 import com.proyecto.servicios.entity.postgres.Usuario;
 import com.proyecto.servicios.exception.ActiveSessionConflictException;
 import com.proyecto.servicios.exception.BusinessRuleException;
@@ -12,6 +13,8 @@ import com.proyecto.servicios.exception.ResourceNotFoundException;
 import com.proyecto.servicios.model.LoginRequestDto;
 import com.proyecto.servicios.model.LoginResponseDto;
 import com.proyecto.servicios.model.Recuperar2faRequestDto;
+import com.proyecto.servicios.model.RestablecerPasswordRequestDto;
+import com.proyecto.servicios.model.SolicitudRecuperacionPasswordDto;
 import com.proyecto.servicios.model.Verificar2faRequestDto;
 import com.proyecto.servicios.repositorys.postgres.CuentaRepository;
 import com.proyecto.servicios.repositorys.postgres.UsuarioRepository;
@@ -66,7 +69,8 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(noRollbackFor = {InvalidCredentialsException.class, BusinessRuleException.class})
     public LoginResponseDto login(LoginRequestDto request) {
-        Usuario usuario = usuarioRepository.findByCorreo(request.getCorreo().trim())
+        String correoNormalizado = request.getCorreo().trim().toLowerCase(java.util.Locale.ROOT);
+        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correoNormalizado)
                 .orElseThrow(() -> new InvalidCredentialsException("Credenciales incorrectas"));
 
         validarCuentaActivaYSinBloqueo(usuario);
@@ -84,7 +88,8 @@ public class AuthServiceImpl implements AuthService {
         String plataforma = normalizarPlataforma(request.getPlataforma());
         String challengeToken = jwtUtil.generarChallengeToken(usuario.getCorreo(), plataforma);
         boolean totpConfigurado = Boolean.TRUE.equals(usuario.getTotpHabilitado());
-        String otpAuthUri = totpUtil.construirOtpAuthUri(usuario.getCorreo(), usuario.getTotpSecret());
+        String otpAuthUri = !totpConfigurado ? totpUtil.construirOtpAuthUri(usuario.getCorreo(), usuario.getTotpSecret()) : null;
+        String secretManual = !totpConfigurado ? usuario.getTotpSecret() : null;
 
         return LoginResponseDto.builder()
                 .correo(usuario.getCorreo())
@@ -93,7 +98,7 @@ public class AuthServiceImpl implements AuthService {
                 .challengeToken(challengeToken)
                 .totpConfigurado(totpConfigurado)
                 .otpAuthUri(otpAuthUri)
-                .secretManual(usuario.getTotpSecret())
+                .secretManual(secretManual)
                 .build();
     }
 
@@ -105,7 +110,7 @@ public class AuthServiceImpl implements AuthService {
         String correo = jwtUtil.extraerCorreo(request.getChallengeToken());
         String plataforma = normalizarPlataforma(jwtUtil.extraerPlataforma(request.getChallengeToken()));
 
-        Usuario usuario = usuarioRepository.findByCorreo(correo)
+        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correo)
                 .orElseThrow(() -> new InvalidCredentialsException("Usuario no encontrado para el reto 2FA"));
 
         validarCuentaActivaYSinBloqueo(usuario);
@@ -146,7 +151,7 @@ public class AuthServiceImpl implements AuthService {
         usuario.setBloqueadoHasta(null);
         usuarioRepository.save(usuario);
 
-        String accessToken = jwtUtil.generarTokenSesion(usuario.getCorreo(), nuevoSessionId, plataforma);
+        String accessToken = jwtUtil.generarTokenSesion(usuario.getCorreo(), nuevoSessionId, plataforma, resolverRolNombre(usuario));
         return construirRespuestaSesionActiva(usuario, accessToken, nuevoSessionId, plataforma, expiraEnSegundos);
     }
 
@@ -156,7 +161,7 @@ public class AuthServiceImpl implements AuthService {
         validarChallengeToken(request.getChallengeToken());
         String correo = jwtUtil.extraerCorreo(request.getChallengeToken());
 
-        Usuario usuario = usuarioRepository.findByCorreo(correo)
+        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correo)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
         validarCuentaActivaYSinBloqueo(usuario);
@@ -185,7 +190,7 @@ public class AuthServiceImpl implements AuthService {
                 "Recuperación de Acceso 2FA (Inicio de Sesión)"
         );
 
-        boolean mostrarQr = Boolean.TRUE.equals(request.getMostrarQr());
+        boolean mostrarQr = Boolean.TRUE.equals(request.getMostrarQr()) && !Boolean.TRUE.equals(usuario.getTotpHabilitado());
         String otpAuthUri = mostrarQr ? totpUtil.construirOtpAuthUri(usuario.getCorreo(), usuario.getTotpSecret()) : null;
 
         return LoginResponseDto.builder()
@@ -196,6 +201,83 @@ public class AuthServiceImpl implements AuthService {
                 .otpAuthUri(otpAuthUri)
                 .secretManual(mostrarQr ? usuario.getTotpSecret() : null)
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public void solicitarRecuperacionPassword(SolicitudRecuperacionPasswordDto request) {
+        String correo = request.getCorreo() != null ? request.getCorreo().trim().toLowerCase(java.util.Locale.ROOT) : "";
+        usuarioRepository.findByCorreoIgnoreCase(correo).ifPresent(usuario -> {
+            if (Boolean.FALSE.equals(usuario.getActivo())) {
+                return;
+            }
+            LocalDateTime ahora = LocalDateTime.now(ZONA_MX);
+            if (usuario.getUltimoEnvioResetPassword() != null
+                    && usuario.getUltimoEnvioResetPassword().plusSeconds(SEGUNDOS_COOLDOWN_2FA).isAfter(ahora)) {
+                throw new BusinessRuleException("Por favor espera al menos 60 segundos antes de solicitar otro código de recuperación.");
+            }
+            int codigoNum = 100_000 + secureRandom.nextInt(900_000);
+            String codigoTexto = String.valueOf(codigoNum);
+            usuario.setResetPasswordHash(passwordEncoder.encode(codigoTexto));
+            usuario.setResetPasswordExpiracion(ahora.plusMinutes(10));
+            usuario.setResetPasswordIntentos(0);
+            usuario.setUltimoEnvioResetPassword(ahora);
+            usuarioRepository.save(usuario);
+            String nombre = obtenerNombreCliente(usuario.getCliente());
+            emailService.enviarCodigoRecuperacionPassword(usuario.getCorreo(), nombre, codigoTexto);
+        });
+    }
+
+    @Override
+    @Transactional(noRollbackFor = {InvalidCredentialsException.class, BusinessRuleException.class})
+    public void restablecerPassword(RestablecerPasswordRequestDto request) {
+        String correo = request.getCorreo() != null ? request.getCorreo().trim().toLowerCase(java.util.Locale.ROOT) : "";
+        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correo)
+                .orElseThrow(() -> new BusinessRuleException("El código de recuperación es inválido o ha expirado."));
+
+        if (Boolean.FALSE.equals(usuario.getActivo())) {
+            throw new BusinessRuleException("La cuenta de usuario se encuentra inactiva.");
+        }
+
+        LocalDateTime ahora = LocalDateTime.now(ZONA_MX);
+        if (usuario.getResetPasswordHash() == null
+                || usuario.getResetPasswordExpiracion() == null
+                || usuario.getResetPasswordExpiracion().isBefore(ahora)) {
+            throw new BusinessRuleException("El código de recuperación es inválido o ha expirado. Solicita uno nuevo.");
+        }
+
+        int intentos = usuario.getResetPasswordIntentos() != null ? usuario.getResetPasswordIntentos() : 0;
+        if (intentos >= 3) {
+            usuario.setResetPasswordHash(null);
+            usuario.setResetPasswordExpiracion(null);
+            usuarioRepository.save(usuario);
+            throw new BusinessRuleException("El código de recuperación superó el máximo de intentos permitidos. Solicita uno nuevo.");
+        }
+
+        if (!passwordEncoder.matches(request.getCodigo().trim(), usuario.getResetPasswordHash())) {
+            int nuevosIntentos = intentos + 1;
+            usuario.setResetPasswordIntentos(nuevosIntentos);
+            if (nuevosIntentos >= 3) {
+                usuario.setResetPasswordHash(null);
+                usuario.setResetPasswordExpiracion(null);
+            }
+            usuarioRepository.save(usuario);
+            int restantes = Math.max(0, 3 - nuevosIntentos);
+            throw new InvalidCredentialsException("Código de recuperación incorrecto. Intentos restantes: " + restantes);
+        }
+
+        usuario.setPassword(passwordEncoder.encode(request.getNuevaPassword()));
+        usuario.setResetPasswordHash(null);
+        usuario.setResetPasswordExpiracion(null);
+        usuario.setResetPasswordIntentos(0);
+        usuario.setSessionIdActivo(null);
+        usuario.setPlataformaActiva(null);
+        usuario.setFechaExpiracionSesion(null);
+        usuario.setIntentosFallidosAuth(0);
+        usuario.setBloqueadoHasta(null);
+        usuarioRepository.save(usuario);
+
+        emailService.enviarConfirmacionCambioPassword(usuario.getCorreo(), obtenerNombreCliente(usuario.getCliente()));
     }
 
     @Override
@@ -287,7 +369,7 @@ public class AuthServiceImpl implements AuthService {
         if (auth == null || auth.getName() == null || "anonymousUser".equals(auth.getPrincipal())) {
             throw new InvalidCredentialsException("No existe una sesión autenticada activa.");
         }
-        return usuarioRepository.findByCorreo(auth.getName())
+        return usuarioRepository.findByCorreoIgnoreCase(auth.getName())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario autenticado no encontrado."));
     }
 
@@ -329,7 +411,12 @@ public class AuthServiceImpl implements AuthService {
                 .saldoDisponible(saldo)
                 .requiere2fa(false)
                 .totpConfigurado(usuario.getTotpHabilitado())
+                .rol(resolverRolNombre(usuario))
                 .build();
+    }
+
+    private String resolverRolNombre(Usuario usuario) {
+        return usuario.getRol() != null ? usuario.getRol().name() : RolEnum.CLIENTE.name();
     }
 
     private String obtenerNombreCliente(Cliente cliente) {

@@ -22,6 +22,7 @@ public class JwtUtil {
     public static final String PURPOSE_CHALLENGE = "2FA_CHALLENGE";
     private static final String CLAIM_PURPOSE = "purpose";
     private static final String CLAIM_PLATAFORMA = "plataforma";
+    private static final String CLAIM_ROL = "rol";
     private static final String HEADER_KID = "kid";
 
     @Value("${jwt.secret:clave-secreta-super-segura-de-256-bits-para-desarrollo-2024}")
@@ -46,6 +47,10 @@ public class JwtUtil {
     }
 
     public String generarTokenSesion(String correo, String sessionId, String plataforma) {
+        return generarTokenSesion(correo, sessionId, plataforma, "CLIENTE");
+    }
+
+    public String generarTokenSesion(String correo, String sessionId, String plataforma, String rol) {
         Instant ahora = Instant.now();
         Instant expiracion = ahora.plusMillis(expirationMs);
         return Jwts.builder()
@@ -54,6 +59,7 @@ public class JwtUtil {
                 .setId(sessionId)
                 .claim(CLAIM_PURPOSE, PURPOSE_ACCESS)
                 .claim(CLAIM_PLATAFORMA, plataforma != null ? plataforma : "WEB")
+                .claim(CLAIM_ROL, rol != null ? rol : "CLIENTE")
                 .claim(Claims.ISSUED_AT, ahora.getEpochSecond())
                 .claim(Claims.EXPIRATION, expiracion.getEpochSecond())
                 .signWith(getSigningKey(), SignatureAlgorithm.HS256)
@@ -89,6 +95,10 @@ public class JwtUtil {
 
     public String extraerPlataforma(String token) {
         return extraerClaim(token, claims -> claims.get(CLAIM_PLATAFORMA, String.class));
+    }
+
+    public String extraerRol(String token) {
+        return extraerClaim(token, claims -> claims.get(CLAIM_ROL, String.class));
     }
 
     public boolean tieneKidValido(String token) {

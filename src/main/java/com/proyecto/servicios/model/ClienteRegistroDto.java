@@ -15,21 +15,21 @@ public class ClienteRegistroDto {
 
     @NotBlank(message = "El nombre es obligatorio")
     @Size(min = 2, max = 50, message = "El nombre debe tener entre 2 y 50 caracteres")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$", message = "El nombre solo puede contener letras y espacios")
+    @Pattern(regexp = "^(?=.*[a-zA-ZáéíóúÁÉÍÓÚñÑ])[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$", message = "El nombre solo puede contener letras y espacios")
     private String nombre;
 
     @Size(max = 50, message = "El segundo nombre no puede exceder los 50 caracteres")
-    @Pattern(regexp = "^$|^[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$", message = "El segundo nombre solo puede contener letras y espacios")
+    @Pattern(regexp = "^$|^(?=.*[a-zA-ZáéíóúÁÉÍÓÚñÑ])[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$", message = "El segundo nombre solo puede contener letras y espacios")
     private String segundoNombre;
 
     @NotBlank(message = "El apellido paterno es obligatorio")
     @Size(min = 2, max = 50, message = "El apellido paterno debe tener entre 2 y 50 caracteres")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$", message = "El apellido paterno solo puede contener letras y espacios")
+    @Pattern(regexp = "^(?=.*[a-zA-ZáéíóúÁÉÍÓÚñÑ])[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$", message = "El apellido paterno solo puede contener letras y espacios")
     private String apellidoPaterno;
 
     @NotBlank(message = "El apellido materno es obligatorio")
     @Size(min = 2, max = 50, message = "El apellido materno debe tener entre 2 y 50 caracteres")
-    @Pattern(regexp = "^[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$", message = "El apellido materno solo puede contener letras y espacios")
+    @Pattern(regexp = "^(?=.*[a-zA-ZáéíóúÁÉÍÓÚñÑ])[a-zA-ZáéíóúÁÉÍÓÚñÑ\\s]+$", message = "El apellido materno solo puede contener letras y espacios")
     private String apellidoMaterno;
 
     @NotNull(message = "La fecha de nacimiento es obligatoria")
@@ -79,6 +79,7 @@ public class ClienteRegistroDto {
     private String numeroExterior;
 
     // Totalmente opcional, no necesita validación de patrón si puede ser cualquier cosa (letras/números)
+    @Pattern(regexp = "^$|.*\\S.*", message = "El número interior no puede contener únicamente espacios en blanco")
     private String numeroInterior;
 
     @NotBlank(message = "El código postal es obligatorio")
@@ -86,8 +87,11 @@ public class ClienteRegistroDto {
     private String codigoPostal;
 
     // La colonia, municipio y estado se llenarán opcionalmente con Copomex, pero pueden venir en el request.
+    @Pattern(regexp = "^$|.*\\S.*", message = "La colonia no puede contener únicamente espacios en blanco")
     private String colonia;
+    @Pattern(regexp = "^$|.*\\S.*", message = "El municipio no puede contener únicamente espacios en blanco")
     private String municipio;
+    @Pattern(regexp = "^$|.*\\S.*", message = "El estado no puede contener únicamente espacios en blanco")
     private String estado;
     
     @NotNull(message = "El país es obligatorio")

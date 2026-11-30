@@ -1,20 +1,29 @@
 package com.proyecto.servicios.controller;
 
+import com.proyecto.servicios.config.JwtAuthFilter;
 import com.proyecto.servicios.model.ApiResponse;
 import com.proyecto.servicios.model.LoginRequestDto;
 import com.proyecto.servicios.model.LoginResponseDto;
 import com.proyecto.servicios.model.Recuperar2faRequestDto;
+import com.proyecto.servicios.model.RestablecerPasswordRequestDto;
+import com.proyecto.servicios.model.SolicitudRecuperacionPasswordDto;
 import com.proyecto.servicios.model.Verificar2faRequestDto;
 import com.proyecto.servicios.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Duration;
 
 @RestController
 @RequestMapping("/auth")
@@ -41,8 +50,26 @@ public class AuthController {
 
     @PostMapping("/verificar-2fa")
     @Operation(summary = "Paso 2: Verificar código 2FA y establecer sesión única", description = "Valida el código de Google Authenticator o código de respaldo, verifica exclusividad de sesión activa y emite el JWT con header kid válido.")
-    public ResponseEntity<ApiResponse<LoginResponseDto>> verificar2fa(@Valid @RequestBody Verificar2faRequestDto request) {
+    public ResponseEntity<ApiResponse<LoginResponseDto>> verificar2fa(
+            @Valid @RequestBody Verificar2faRequestDto request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         LoginResponseDto response = authService.verificar2fa(request);
+        if (response.getToken() != null && !response.getToken().isBlank()) {
+            ResponseCookie cookie = ResponseCookie.from(JwtAuthFilter.AUTH_COOKIE_NAME, response.getToken())
+                    .httpOnly(true)
+                    .secure(httpRequest.isSecure())
+                    .path("/")
+                    .sameSite("Lax")
+                    .maxAge(Duration.ofHours(10))
+                    .build();
+            httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+
+            String platform = httpRequest.getHeader("X-Client-Platform");
+            if (platform != null && "WEB".equalsIgnoreCase(platform.trim())) {
+                response.setToken(null);
+            }
+        }
         ApiResponse<LoginResponseDto> respuesta = ApiResponse.exitoso(
                 "Autenticación de doble factor exitosa. Sesión iniciada.",
                 response,
@@ -63,10 +90,44 @@ public class AuthController {
         return ResponseEntity.ok(respuesta);
     }
 
+    @PostMapping("/solicitar-recuperacion-password")
+    @Operation(summary = "Solicitar código de recuperación de contraseña por correo")
+    public ResponseEntity<ApiResponse<Void>> solicitarRecuperacionPassword(
+            @Valid @RequestBody SolicitudRecuperacionPasswordDto request) {
+        authService.solicitarRecuperacionPassword(request);
+        ApiResponse<Void> respuesta = ApiResponse.exitoso(
+                "Si el correo está registrado y activo, recibirás un código de verificación en tu bandeja.",
+                null,
+                HttpStatus.OK.value()
+        );
+        return ResponseEntity.ok(respuesta);
+    }
+
+    @PostMapping("/restablecer-password")
+    @Operation(summary = "Validar código OTP y restablecer contraseña")
+    public ResponseEntity<ApiResponse<Void>> restablecerPassword(
+            @Valid @RequestBody RestablecerPasswordRequestDto request) {
+        authService.restablecerPassword(request);
+        ApiResponse<Void> respuesta = ApiResponse.exitoso(
+                "Contraseña actualizada exitosamente. Ya puedes iniciar sesión con tu nueva clave.",
+                null,
+                HttpStatus.OK.value()
+        );
+        return ResponseEntity.ok(respuesta);
+    }
+
     @PostMapping("/logout")
     @Operation(summary = "Cerrar sesión activa", description = "Finaliza e invalida inmediatamente la sesión activa del usuario en el servidor.")
-    public ResponseEntity<ApiResponse<Void>> logout() {
+    public ResponseEntity<ApiResponse<Void>> logout(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         authService.logout();
+        ResponseCookie expiredCookie = ResponseCookie.from(JwtAuthFilter.AUTH_COOKIE_NAME, "")
+                .httpOnly(true)
+                .secure(httpRequest.isSecure())
+                .path("/")
+                .sameSite("Lax")
+                .maxAge(0)
+                .build();
+        httpResponse.addHeader(HttpHeaders.SET_COOKIE, expiredCookie.toString());
         ApiResponse<Void> respuesta = ApiResponse.exitoso(
                 "Sesión finalizada de manera segura.",
                 null,

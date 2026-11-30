@@ -1,6 +1,7 @@
 package com.proyecto.servicios.service.Impl;
 
 import com.proyecto.servicios.entity.postgres.Cliente;
+import com.proyecto.servicios.entity.postgres.RolEnum;
 import com.proyecto.servicios.entity.postgres.Usuario;
 import com.proyecto.servicios.exception.BusinessRuleException;
 import com.proyecto.servicios.exception.DuplicatedResourceException;
@@ -20,6 +21,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -50,7 +53,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                 predicates.add(cb.equal(root.get("cliente").get("id"), dto.getClienteId()));
             }
             if (dto.getCorreo() != null && !dto.getCorreo().isBlank()) {
-                predicates.add(cb.like(cb.lower(root.get("correo")), "%" + dto.getCorreo().toLowerCase() + "%"));
+                predicates.add(cb.like(cb.lower(root.get("correo")), "%" + dto.getCorreo().trim().toLowerCase() + "%"));
             }
             if (dto.getActivo() != null) {
                 predicates.add(cb.equal(root.get("activo"), dto.getActivo()));
@@ -87,8 +90,9 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public UsuarioResponseDto agregarUsuario(UsuarioRegistroDto dto) {
-        if (usuarioRepository.findByCorreo(dto.getCorreo()).isPresent()) {
-            throw new DuplicatedResourceException("Ya existe un usuario registrado con el correo: " + dto.getCorreo());
+        String correo = dto.getCorreo().trim().toLowerCase(java.util.Locale.ROOT);
+        if (usuarioRepository.findByCorreoIgnoreCase(correo).isPresent()) {
+            throw new DuplicatedResourceException("Ya existe un usuario registrado con el correo: " + correo);
         }
 
         Cliente cliente = clienteRepository.findById(dto.getClienteId())
@@ -99,9 +103,10 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         Usuario usuario = Usuario.builder()
-                .correo(dto.getCorreo())
+                .correo(correo)
                 .password(passwordEncoder.encode(dto.getPassword()))
                 .activo(true)
+                .rol(RolEnum.CLIENTE)
                 .cliente(cliente)
                 .build();
 
@@ -114,15 +119,18 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     private UsuarioResponseDto mapearAResponse(Usuario u) {
-        Long clienteId = null;
-        if (u.getCliente() != null) {
-            clienteId = u.getCliente().getId();
-        }
+        Long clienteId = u.getCliente() != null ? u.getCliente().getId() : null;
+        String rol = u.getRol() != null ? u.getRol().name() : RolEnum.CLIENTE.name();
+        LocalDateTime ahora = LocalDateTime.now(ZoneId.of("America/Mexico_City"));
+        boolean bloqueado = u.getBloqueadoHasta() != null && u.getBloqueadoHasta().isAfter(ahora);
         return UsuarioResponseDto.builder()
                 .id(u.getId())
                 .clienteId(clienteId)
                 .correo(u.getCorreo())
+                .rol(rol)
                 .activo(u.getActivo())
+                .bloqueado(bloqueado)
+                .bloqueadoHasta(u.getBloqueadoHasta())
                 .fechaCreacion(u.getFechaCreacion())
                 .fechaActualizacion(u.getFechaActualizacion())
                 .build();
