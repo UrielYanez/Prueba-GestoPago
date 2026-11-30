@@ -57,7 +57,7 @@ public class TransaccionPago {
     @Column(name = "codigo_respuesta", length = 20)
     private String codigoRespuesta;
 
-    @Column(name = "mensaje_respuesta", length = 255)
+    @Column(name = "mensaje_respuesta", columnDefinition = "TEXT")
     private String mensajeRespuesta;
 
     @Column(name = "saldo_proveedor", precision = 19, scale = 2)

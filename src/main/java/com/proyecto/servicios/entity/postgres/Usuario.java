@@ -71,6 +71,24 @@ public class Usuario {
     @Column(name = "ultimo_envio_2fa")
     private LocalDateTime ultimoEnvio2fa;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "rol", nullable = false, length = 20)
+    @Builder.Default
+    private RolEnum rol = RolEnum.CLIENTE;
+
+    @Column(name = "reset_password_hash")
+    private String resetPasswordHash;
+
+    @Column(name = "reset_password_expiracion")
+    private LocalDateTime resetPasswordExpiracion;
+
+    @Column(name = "reset_password_intentos", nullable = false)
+    @Builder.Default
+    private Integer resetPasswordIntentos = 0;
+
+    @Column(name = "ultimo_envio_reset_password")
+    private LocalDateTime ultimoEnvioResetPassword;
+
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cliente_id")
     private Cliente cliente;

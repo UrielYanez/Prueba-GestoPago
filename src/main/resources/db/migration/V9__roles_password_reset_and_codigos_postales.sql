@@ -1,0 +1,13 @@
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS rol VARCHAR(20) NOT NULL DEFAULT 'CLIENTE';
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS reset_password_hash VARCHAR(255);
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS reset_password_expiracion TIMESTAMP;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS reset_password_intentos INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ultimo_envio_reset_password TIMESTAMP;
+
+CREATE TABLE IF NOT EXISTS codigos_postales (
+    cp VARCHAR(5) PRIMARY KEY,
+    estado VARCHAR(120) NOT NULL,
+    municipio VARCHAR(120) NOT NULL,
+    ciudad VARCHAR(120),
+    colonias TEXT NOT NULL
+);

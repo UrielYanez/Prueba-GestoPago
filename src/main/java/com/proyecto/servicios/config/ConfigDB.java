@@ -48,6 +48,8 @@ public class ConfigDB {
             config.setMinimumIdle(2);
             config.setConnectionTestQuery("SELECT 1");
             config.setPoolName("sfDatasource");
+            config.addDataSourceProperty("prepareThreshold", "0");
+            config.addDataSourceProperty("sslmode", "require");
 
         }catch (Exception e){
             log.error("Ha ocurrido un error en la conexcion a base de datos, a causa de:",e);
@@ -72,7 +74,6 @@ public class ConfigDB {
           Map<String, Object> properties=new HashMap<>();
           properties.put("hibernate.hbm2ddl.auto", "update");
             properties.put("hibernate.show-sql", false);
-            properties.put("hibernate.dialect", "org.hibernate.dialect.PostgreSQLDialect");
             properties.put("jakarta.persistence.query.timeout", 600000);
             
             em.setJpaPropertyMap(properties);

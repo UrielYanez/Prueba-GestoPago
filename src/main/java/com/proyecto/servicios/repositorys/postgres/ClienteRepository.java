@@ -12,4 +12,6 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long>, JpaSpec
     Optional<Cliente> findByCurp(String curp);
     Optional<Cliente> findByRfc(String rfc);
     Optional<Cliente> findByCorreoElectronico(String correoElectronico);
+    Optional<Cliente> findByCorreoElectronicoIgnoreCase(String correoElectronico);
+    long countByActivoTrue();
 }
