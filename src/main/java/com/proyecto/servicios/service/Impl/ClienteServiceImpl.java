@@ -142,6 +142,12 @@ public class ClienteServiceImpl implements ClienteService {
         dto.setEstado(limpiarOpcional(dto.getEstado()));
         dto.setOcupacion(limpiarObligatorio(dto.getOcupacion()));
         dto.setEmpresa(limpiarObligatorio(dto.getEmpresa()));
+        if (dto.getNacionalidad() == null) {
+            dto.setNacionalidad(NacionalidadEnum.MEXICANA);
+        }
+        if (dto.getPais() == null) {
+            dto.setPais(PaisEnum.MEXICO);
+        }
     }
 
     private void validarRequisitosRegistro(ClienteRegistroDto dto) {

@@ -313,6 +313,7 @@ public class PagoServiceImpl implements PagoService {
 
                 String nomProd = validado.catProduct() != null ? validado.catProduct().getProducto() : "Producto #" + validado.idProductoInt();
                 String nomServ = validado.catProduct() != null ? validado.catProduct().getServicio() : "Servicio";
+                String leyendaProd = normalizarTextoOpcional(validado.catProduct() != null ? validado.catProduct().getLegend() : null);
 
                 try {
                     TransaccionPago txReservada = ejecutarEnTransaccion(() -> reservarSaldoUnidadLote(
@@ -345,6 +346,7 @@ public class PagoServiceImpl implements PagoService {
                             .pinGiftCard(comp.getPinGiftCard())
                             .mensaje("Operación realizada con éxito")
                             .reembolsado(false)
+                            .leyendaProducto(comp.getLeyendaProducto() != null ? comp.getLeyendaProducto() : leyendaProd)
                             .build());
                 } catch (ProviderTimeoutException tex) {
                     totalPendientes++;
@@ -358,6 +360,7 @@ public class PagoServiceImpl implements PagoService {
                             .upc(upc)
                             .mensaje("El proveedor tardó demasiado en responder. Puedes conciliarla en tu historial.")
                             .reembolsado(false)
+                            .leyendaProducto(leyendaProd)
                             .build());
                 } catch (Exception ex) {
                     totalRechazados++;
@@ -372,6 +375,7 @@ public class PagoServiceImpl implements PagoService {
                             .upc(upc)
                             .mensaje(ex.getMessage())
                             .reembolsado(true)
+                            .leyendaProducto(leyendaProd)
                             .build());
                 }
             }
@@ -470,6 +474,7 @@ public class PagoServiceImpl implements PagoService {
                 .idProducto(request.getIdProducto().trim())
                 .nombreProducto(catProduct != null ? catProduct.getProducto() : null)
                 .nombreServicio(catProduct != null ? catProduct.getServicio() : null)
+                .leyendaProducto(normalizarTextoOpcional(catProduct != null ? catProduct.getLegend() : null))
                 .telefono(normalizarTextoOpcional(request.getTelefono()))
                 .referencia(normalizarTextoOpcional(request.getReferencia()))
                 .bandera(request.getBandera())
@@ -945,6 +950,7 @@ public class PagoServiceImpl implements PagoService {
                 .idProducto(request.getIdProducto().trim())
                 .nombreProducto(catProduct != null ? catProduct.getProducto() : null)
                 .nombreServicio(catProduct != null ? catProduct.getServicio() : null)
+                .leyendaProducto(normalizarTextoOpcional(catProduct != null ? catProduct.getLegend() : null))
                 .telefono(telNorm)
                 .referencia(refNorm)
                 .bandera(request.getBandera())
@@ -1171,6 +1177,12 @@ public class PagoServiceImpl implements PagoService {
             if (cuentaCargada != null) {
                 tx.setCuenta(cuentaCargada);
             }
+            if ((tx.getLeyendaProducto() == null || tx.getLeyendaProducto().isBlank()) && tx.getIdProducto() != null) {
+                catProductMongoRepository.findByIdProducto(tx.getIdProducto())
+                        .map(CatProductMongo::getLegend)
+                        .map(this::normalizarTextoOpcional)
+                        .ifPresent(tx::setLeyendaProducto);
+            }
             Cliente titular = obtenerClienteTitularSeguro(tx.getCuenta());
             if (titular != null && titular.getCorreoElectronico() != null && !titular.getCorreoElectronico().isBlank()) {
                 String nombreCompleto = ((titular.getNombre() != null ? titular.getNombre() : "") + " "
@@ -1264,11 +1276,15 @@ public class PagoServiceImpl implements PagoService {
 
         String nombreProd = tx.getNombreProducto();
         String nombreServ = tx.getNombreServicio();
-        if ((nombreProd == null || nombreServ == null) && tx.getIdProducto() != null) {
+        String leyendaProd = normalizarTextoOpcional(tx.getLeyendaProducto());
+        if ((nombreProd == null || nombreServ == null || leyendaProd == null) && tx.getIdProducto() != null) {
             Optional<CatProductMongo> catOpt = catProductMongoRepository.findByIdProducto(tx.getIdProducto());
             if (catOpt.isPresent()) {
                 nombreProd = nombreProd != null ? nombreProd : catOpt.get().getProducto();
                 nombreServ = nombreServ != null ? nombreServ : catOpt.get().getServicio();
+                if (leyendaProd == null) {
+                    leyendaProd = normalizarTextoOpcional(catOpt.get().getLegend());
+                }
             }
         }
 
@@ -1306,6 +1322,7 @@ public class PagoServiceImpl implements PagoService {
                 .fechaTransaccion(tx.getFechaTransaccion())
                 .correoTitular(correoTitular)
                 .nombreTitular(nombreTitular)
+                .leyendaProducto(leyendaProd)
                 .build();
     }
 

@@ -83,6 +83,9 @@ public class TransaccionPago {
     @Column(name = "nombre_servicio", length = 100)
     private String nombreServicio;
 
+    @Column(name = "leyenda_producto", columnDefinition = "TEXT")
+    private String leyendaProducto;
+
     @Column(name = "fecha_transaccion", nullable = false, updatable = false)
     @Builder.Default
     private LocalDateTime fechaTransaccion = LocalDateTime.now(ZoneId.of("America/Mexico_City"));

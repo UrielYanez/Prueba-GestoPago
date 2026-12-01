@@ -43,5 +43,6 @@ public class ResultadoCarritoPagoResponseDto {
         private String pinGiftCard;
         private String mensaje;
         private boolean reembolsado;
+        private String leyendaProducto;
     }
 }
