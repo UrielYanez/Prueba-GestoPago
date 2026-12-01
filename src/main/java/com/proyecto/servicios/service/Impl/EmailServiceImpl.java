@@ -218,6 +218,16 @@ public class EmailServiceImpl implements EmailService {
                     ? "Operación Pendiente de Conciliación"
                     : "Pago Realizado con Éxito";
 
+        String leyendaBoxHtml = "";
+        if (tx.getLeyendaProducto() != null && !tx.getLeyendaProducto().isBlank()) {
+            leyendaBoxHtml = """
+                <div style="background:#FFFDF5;border:1px solid #FCD34D;border-left:4px solid #FFC93C;border-radius:10px;padding:13px 15px;margin:16px 0;">
+                    <p style="margin:0 0 5px 0;font-size:11px;font-weight:700;color:#8A6400;text-transform:uppercase;letter-spacing:0.8px;">Leyenda e instrucciones del producto</p>
+                    <p style="margin:0;font-size:12.5px;color:#2B2D31;line-height:1.55;white-space:pre-line;">{{leyendaProducto}}</p>
+                </div>
+                """.replace("{{leyendaProducto}}", escaparHtml(tx.getLeyendaProducto().trim()));
+        }
+
         String contenido = """
                 <p style="margin:0 0 10px 0;font-size:15px;color:#2B2D31;">Hola <strong>{{nombreCliente}}</strong>,</p>
                 <p style="margin:0 0 16px 0;font-size:13.5px;color:#4B5563;line-height:1.6;">
@@ -300,6 +310,8 @@ public class EmailServiceImpl implements EmailService {
                     </tr>
                 </table>
 
+                {{leyendaBoxHtml}}
+
                 <div style="background:linear-gradient(135deg,#F8F9FA 0%,#F1F2F4 100%);border-left:4px solid #FFC93C;border-radius:10px;padding:13px 15px;margin:16px 0 0 0;">
                     <p style="margin:0;font-size:12.5px;color:#2B2D31;line-height:1.55;">
                         <strong>Descarga tu comprobante en PDF:</strong> Puedes consultar y descargar este recibo en formato PDF en cualquier momento desde el apartado de <strong>Historial</strong> en la aplicación web o móvil de GestoPago.
@@ -329,7 +341,8 @@ public class EmailServiceImpl implements EmailService {
                 .replace("{{codigoSanitizado}}", escaparHtml(codigoSanitizado))
                 .replace("{{filaIdOpCliente}}", filaIdOpCliente)
                 .replace("{{registroInterno}}", tx.getId() != null ? "#" + tx.getId() : "—")
-                .replace("{{fechaHora}}", fechaHora);
+                .replace("{{fechaHora}}", fechaHora)
+                .replace("{{leyendaBoxHtml}}", leyendaBoxHtml);
 
         String htmlContent = construirCorreoHtml(
                 "COMPROBANTE DIGITAL",

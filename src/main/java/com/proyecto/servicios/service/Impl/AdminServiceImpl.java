@@ -576,6 +576,14 @@ public class AdminServiceImpl implements AdminService {
         String nombreTitular = cliente != null
                 ? (cliente.getNombre() + (cliente.getApellidoPaterno() != null ? " " + cliente.getApellidoPaterno() : ""))
                 : null;
+        String leyenda = tx.getLeyendaProducto();
+        if ((leyenda == null || leyenda.isBlank()) && tx.getIdProducto() != null && catProductMongoRepository != null) {
+            leyenda = catProductMongoRepository.findByIdProducto(tx.getIdProducto())
+                    .map(CatProductMongo::getLegend)
+                    .filter(l -> !l.isBlank())
+                    .map(String::trim)
+                    .orElse(null);
+        }
         return ComprobantePagoResponseDto.builder()
                 .transaccionId(tx.getId())
                 .numeroCuenta(cuenta != null ? cuenta.getNumeroCuenta() : null)
@@ -599,6 +607,7 @@ public class AdminServiceImpl implements AdminService {
                 .fechaTransaccion(tx.getFechaTransaccion())
                 .correoTitular(cliente != null ? cliente.getCorreoElectronico() : null)
                 .nombreTitular(nombreTitular)
+                .leyendaProducto(leyenda)
                 .build();
     }
 }

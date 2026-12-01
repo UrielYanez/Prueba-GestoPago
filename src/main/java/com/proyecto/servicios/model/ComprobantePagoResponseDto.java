@@ -80,4 +80,7 @@ public class ComprobantePagoResponseDto {
 
     @Schema(description = "Nombre del titular (uso administrativo)")
     private String nombreTitular;
+
+    @Schema(description = "Leyenda e instrucciones comerciales o de soporte del producto")
+    private String leyendaProducto;
 }

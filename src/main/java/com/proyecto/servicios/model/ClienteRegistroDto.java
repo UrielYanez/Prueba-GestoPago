@@ -47,7 +47,6 @@ public class ClienteRegistroDto {
     @NotNull(message = "El sexo es obligatorio")
     private SexoEnum sexo;
 
-    @NotNull(message = "La nacionalidad es obligatoria")
     private NacionalidadEnum nacionalidad;
 
     @NotNull(message = "El estado civil es obligatorio")
@@ -94,7 +93,6 @@ public class ClienteRegistroDto {
     @Pattern(regexp = "^$|.*\\S.*", message = "El estado no puede contener únicamente espacios en blanco")
     private String estado;
     
-    @NotNull(message = "El país es obligatorio")
     private PaisEnum pais;
 
     // Información Laboral

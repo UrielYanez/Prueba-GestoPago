@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS transacciones_pago (
     mensaje_respuesta VARCHAR(255),
     saldo_proveedor DECIMAL(19, 2),
     pin_gift_card VARCHAR(250),
+    leyenda_producto TEXT,
     fecha_transaccion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_transaccion_cuenta FOREIGN KEY (cuenta_id) REFERENCES cuentas(id)
 );
